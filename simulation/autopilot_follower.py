@@ -53,7 +53,7 @@ class AutopilotFollower:
             distance=math.sqrt(dx**2+dy**2)
 
             #if the robot is near the target waypoint, move to the next one
-            if distance<0.15:
+            if distance<0.25:
                 self.current_idx+=1
                 continue
 
@@ -61,13 +61,13 @@ class AutopilotFollower:
             target_angle=math.atan2(dy, dx)
             angle_diff=math.atan2(math.sin(target_angle-self.robot_yaw), math.cos(target_angle-self.robot_yaw))
             cmd=Twist()
-            angular_vel=max(-1.8, min(1.8, 1.8*angle_diff))  # limit angular velocity
+            angular_vel=max(-3.5, min(3.5, 3.0*angle_diff))  # limit angular velocity
             #if the turn angle is very close, spin in place to correct the orientation
             if abs(angle_diff)>0.4:
                 cmd.linear.x=0.00
                 cmd.angular.z=angular_vel
             else:
-                cmd.linear.x=min(0.30, 0.8*distance+0.12)
+                cmd.linear.x=min(0.85, 1.5*distance+0.30)
                 cmd.angular.z=angular_vel
             self.cmd_pub.publish(cmd)
             self.rate.sleep()
