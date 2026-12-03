@@ -15,6 +15,9 @@ RUN apt-get update && apt-get install -y \
     ros-noetic-tf2-ros \
     && rm -rf /var/lib/apt/lists/*
 
+
+RUN pip3 install --no-cache-dir numpy opencv-python-headless
+
 # Clone and compile the turtlebot3_simulations package catkin workspace
 RUN mkdir -p /root/catkin_ws/src && \
     cd /root/catkin_ws/src && \
