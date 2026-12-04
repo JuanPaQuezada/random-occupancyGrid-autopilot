@@ -150,7 +150,8 @@ The simulation now demonstrates how the robot can react to an obstacle appearing
 
 NumPy creates the BGR image as a `uint8` array and builds the lower and upper HSV color bounds used by the detector. OpenCV converts the frame from BGR to HSV, creates a mask for the orange color range, extracts contours, and treats a contour larger than 500 pixels as an obstacle. It annotates detected objects and publishes the processed image on `/camera/image_processed`. Once per simulated object, it publishes the object's corresponding path coordinates as a `geometry_msgs/Point` on `/detected_obstacles`.
 <p align="center">
-    <img width="475" height="405" alt="image" src="https://github.com/user-attachments/assets/30aeb840-766e-4cc8-a1c1-2710ec6aad58" />
+    <img width="250" height="248" alt="image" src="https://github.com/user-attachments/assets/7a28fa6e-fcf9-4d28-96a8-5099536c0ccb" />
+
 </p>
 The map node subscribes to `/detected_obstacles`, converts the reported position into grid coordinates, and passes the new obstacle and the robot's current cell to `DStarLite.update_obstacle`. D* Lite updates the affected cells and repairs the route from the robot's current position instead of starting a fresh search over the whole grid. If the update leaves no valid route, the node restores the previous cell cost and keeps the existing route; otherwise, it publishes the revised waypoints on `/planned_path` and displays the dynamic obstacle in RViz.
 
