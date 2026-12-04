@@ -159,3 +159,7 @@ The map node subscribes to `/detected_obstacles`, converts the reported position
   &nbsp;&nbsp;
   <a href="https://numpy.org/"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/numpy/numpy-original.svg" width="44" alt="NumPy logo"></a>
 </p>
+<p align="center">
+    <img width="240" height="167" alt="image" src="https://github.com/user-attachments/assets/59fce77c-cd56-4415-9d31-fad3dc36df65" />
+</p>
+
