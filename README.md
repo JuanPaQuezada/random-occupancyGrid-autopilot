@@ -1,5 +1,5 @@
 # Random Occupancy Grid Autopilot
-An autonomous maze-solving system featuring probabilistic occupancy grids, stochastic terrain generation, and real-time pathfinding using D* algorithm with probabilistic noise in ROS with Rviz and Gazebo for simulating the real world physics.
+An autonomous maze-solving system featuring probabilistic occupancy grids, stochastic terrain generation, and real-time pathfinding with D* Lite replanning in ROS, RViz, and Gazebo.
 
 <p align="center">
     <img width="1110" height="756" alt="image" src="https://github.com/user-attachments/assets/3b712f5c-e937-4b2b-aab8-131d150bbd6f" />
@@ -95,13 +95,16 @@ To generate the pseudorandom maze dynamically, the `generate_map` method uses Py
 
 The simulation can be understood as one larger system composed of ROS nodes. In this abstraction, each node is a vertex that performs a focused task, and each topic is a directed, typed edge that carries messages from a publisher to one or more subscribers. Connecting nodes means matching the publisher's topic name and message type with the corresponding subscriber; it does not require a separate graph-matching algorithm.
 
-The current map node, `stochastic_map_node`, generates a 50 × 50 occupancy grid at 0.5 m resolution. It runs A* on that grid and publishes the resulting map, 3D wall markers, and planned route. RViz subscribes to those outputs and renders them alongside the robot model. The static transform broadcaster also publishes the `map` to `odom` frame relationship used to align visualization data.
+The current map node, `stochastic_map_node`, generates a 50 × 50 occupancy grid at 0.5 m resolution. It initializes D* Lite on that grid and publishes the resulting map, 3D wall markers, and planned route. The `vision_detector_node` reports newly detected dynamic obstacles, which the map node adds to the grid before incrementally replanning from the robot's current position. RViz subscribes to the map, markers, and route and renders them alongside the robot model. The static transform broadcaster also publishes the `map` to `odom` frame relationship used to align visualization data.
 
 | Topic | Message type | Role in the simulation |
 | --- | --- | --- |
 | `/stochastic_map` | `nav_msgs/OccupancyGrid` | Two-dimensional occupancy grid; occupied cells are encoded as 100 and free cells as 0. |
 | `/maze_walls_3d` | `visualization_msgs/Marker` | `CUBE_LIST` marker containing the 3D positions of occupied cells. |
-| `/planned_path` | `nav_msgs/Path` | A* route represented as ordered `PoseStamped` waypoints in the `map` frame. |
+| `/dynamic_obstacles_3d` | `visualization_msgs/Marker` | `CUBE_LIST` marker containing the positions of detected dynamic obstacles. |
+| `/planned_path` | `nav_msgs/Path` | Initial or replanned D* Lite route represented as ordered `PoseStamped` waypoints in the `map` frame. |
+| `/detected_obstacles` | `geometry_msgs/Point` | World coordinates of a newly detected simulated obstacle, sent from the vision detector to the map node. |
+| `/camera/image_processed` | `sensor_msgs/Image` | Synthetic camera frame annotated by the vision detector after image processing. |
 | `/tf_static` | `tf2_msgs/TFMessage` | Carries the static transform relating the `map` and `odom` frames. |
 
 The map, marker, and path publishers are latched. A subscriber that connects after the map node has published can therefore receive the most recently published message, which is useful when RViz starts or reconnects after generation. In `simulation/maze_sim.rviz`, the Map, Marker, and Path displays subscribe to the corresponding topics above.
@@ -123,18 +126,34 @@ The launch file coordinates the robot description (generated with `xacro`), the 
 
 This repository currently does not define a project-specific Catkin package: there is no project `package.xml` or `CMakeLists.txt`. The launch entries use the installed `turtlebot3_fake` package as their `pkg` value, while the Python map node is invoked from the mounted source directory. The Catkin workspace built in the Docker image belongs to the TurtleBot3 simulation dependency, not to this repository. A dedicated package would be needed before this project could be referenced as its own ROS package in a launch file.
 
-The current `simulation.launch` also contains an `autopilot_follower.py` launch entry, but that file is not present in the repository. The ROS graph and topic descriptions above therefore cover the code that exists here; the follower cannot be considered an implemented or verified node until its script is added or the launch entry is removed.
+The `simulation.launch` file starts both `autopilot_follower.py` and `vision_detector.py` alongside the map node. The image-processing and replanning flow described below is implemented by the latter two scripts and their ROS topic connections.
 
-## Graph Algorithms Used in the Project
+## Graph Algorithms and Related Methods Used in the Project
 
-The graph methods in the implementation serve two separate purposes: connecting sampled maze landmarks into traversable corridors, and finding a route through the resulting occupancy grid. The ROS computation graph is the communication architecture for running these components; it is not itself an additional pathfinding algorithm.
+The graph methods in the implementation serve three purposes: connecting sampled maze landmarks into traversable corridors, finding a route through the occupancy grid, and incrementally replanning when a dynamic obstacle is detected. The ROS computation graph is the communication architecture for running these components; it is not itself an additional pathfinding algorithm.
 
 | Algorithm or method | Where it is used | Purpose and implementation status |
 | --- | --- | --- |
 | Kruskal's algorithm | `src/mazeMapping.py`, `Map.kruskal` | Builds a minimum spanning tree over sampled landmarks using Manhattan-weighted candidate edges. An edge is carved only when it joins different components. |
 | Union-Find (disjoint-set) | `src/mazeMapping.py`, inside `Map.kruskal` | Tracks which landmarks are already connected while Kruskal processes edges. `find` uses path compression; accepted edges merge components. The accepted landmark edges are converted to horizontal and vertical carved corridors. |
-| A* search | `src/pathfinding_engine.py`, `a_star`; invoked by `simulation/stocasticMapROS.py` | Finds a route from `(0, 0)` to `(49, 49)` on the generated grid. It uses four-directional neighbors, Manhattan distance as its heuristic, terrain traversal cost as `g`, and a wall-proximity penalty from the Brushfire distance map. `has_clearance` still rejects obstacle cells and identifies when the preferred one-cell clearance is unavailable; in that case, the safety penalty is at least 0.5. |
+| A* search | `src/pathfinding_engine.py`, `a_star`; wrapped by `StochasticMapROS.path_finding` | Provides a route-search helper using four-directional neighbors, Manhattan distance, terrain traversal cost, and a wall-proximity penalty from the Brushfire distance map. It is not used by the current ROS initialization and dynamic-replanning flow, which uses D* Lite. `has_clearance` still rejects obstacle cells and identifies when the preferred one-cell clearance is unavailable; in that case, the safety penalty is at least 0.5. |
+| D* Lite | `src/d_star_lite.py`, `DStarLite`; used by `simulation/stocasticMapROS.py` | Computes the initial route and updates it when a detected obstacle changes a cell's traversability. It uses four-directional neighbors, Manhattan distance, and the `g`/`rhs` values and priority queue to repair the route incrementally from the robot's current grid position. In this implementation, traversable cells have unit cost and occupied cells are impassable. |
 | Brushfire / multi-source BFS distance transform | `src/pathfinding_engine.py`, `bushfire_distance_bfs`; called by `a_star` | Seeds the BFS queue with every obstacle cell at distance 0, then propagates through free cells in four directions. The resulting map gives each reachable free cell its grid distance to the nearest wall. A* uses it to penalize paths near walls and favor cells farther into a corridor; it complements `has_clearance` rather than replacing it. |
 | Spatial hashing | `src/mazeMapping.py`, `space_hashing` | Assigns obstacle or free-cell costs from coordinates and a seed. This produces the stochastic occupancy grid; it is a deterministic spatial sampling method for a given seed, not a graph-search algorithm. |
+| HSV color segmentation and contour detection | `simulation/vision_detector.py`, `VisionDetector.detect_obstacles` | Uses OpenCV to threshold orange regions in the generated image and find contours larger than 500 pixels. This is a computer-vision method, not a graph-search algorithm; a detection is reported to ROS so D* Lite can replan around the corresponding simulated obstacle. |
 
-The Brushfire distance transform is a multi-source BFS used to compute wall clearance; it is not a Wavefront path-planning search. The repository also does not currently implement an algorithmic graph-matching method. These are distinct from ROS topic connections, which associate publishers and subscribers by topic name and message type.
+The Brushfire distance transform is a multi-source BFS used to compute wall clearance; it is not a Wavefront path-planning search. The repository also does not currently implement an algorithmic graph-matching method. The HSV and contour-based detector is listed as a related method because it supplies the dynamic obstacle updates, but it does not search a graph. These methods are distinct from ROS topic connections, which associate publishers and subscribers by topic name and message type.
+
+## Dynamic Obstacle Detection and D* Lite Replanning
+
+The simulation now demonstrates how the robot can react to an obstacle appearing while it follows a planned route. `simulation/vision_detector.py` subscribes to the robot's odometry and the current `/planned_path`. When the path is long enough, it periodically chooses a point several waypoints ahead of the robot and represents a simulated orange cone in a generated image frame. This is a synthetic vision demonstration; it does not read images from a physical camera.
+
+NumPy creates the BGR image as a `uint8` array and builds the lower and upper HSV color bounds used by the detector. OpenCV converts the frame from BGR to HSV, creates a mask for the orange color range, extracts contours, and treats a contour larger than 500 pixels as an obstacle. It annotates detected objects and publishes the processed image on `/camera/image_processed`. Once per simulated object, it publishes the object's corresponding path coordinates as a `geometry_msgs/Point` on `/detected_obstacles`.
+
+The map node subscribes to `/detected_obstacles`, converts the reported position into grid coordinates, and passes the new obstacle and the robot's current cell to `DStarLite.update_obstacle`. D* Lite updates the affected cells and repairs the route from the robot's current position instead of starting a fresh search over the whole grid. If the update leaves no valid route, the node restores the previous cell cost and keeps the existing route; otherwise, it publishes the revised waypoints on `/planned_path` and displays the dynamic obstacle in RViz.
+
+<p align="center">
+  <a href="https://opencv.org/"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/opencv/opencv-original.svg" width="44" alt="OpenCV logo"></a>
+  &nbsp;&nbsp;
+  <a href="https://numpy.org/"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/numpy/numpy-original.svg" width="44" alt="NumPy logo"></a>
+</p>
