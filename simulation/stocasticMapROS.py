@@ -8,18 +8,29 @@ if ROOT_DIR not in sys.path:
 import rospy
 from std_msgs.msg import String
 from geometry_msgs.msg import Point, PoseStamped, TransformStamped
-from nav_msgs.msg import OccupancyGrid, Path
+from nav_msgs.msg import OccupancyGrid, Path, Odometry
 from visualization_msgs.msg import Marker
 from src.mazeMapping import Map 
 from src.pathfinding_engine import a_star, visualize_path
 import tf2_ros
+from src.d_star_lite import DStarLite
 
 class StochasticMapROS:
     def __init__(self):
         rospy.init_node('stochastic_map_node', anonymous=True)
         self.map_pub = rospy.Publisher('/stochastic_map', OccupancyGrid, queue_size=10, latch=True)
         self.wall_pub = rospy.Publisher('/maze_walls_3d', Marker, queue_size=10,latch=True)
+        self.dyn_obs_pub = rospy.Publisher('/dynamic_obstacles_3d', Marker, queue_size=10, latch=True)
         self.path_pub=rospy.Publisher('/planned_path', Path, queue_size=10, latch=True) 
+        rospy.Subscriber('/odom', Odometry, self.odom_callback)
+        rospy.Subscriber('/detected_obstacles', Point, self.obstacle_callback)
+        self.resolution=0.5
+        self.wall_height=1.0
+        self.width=50
+        self.height=50
+        self.robot_grid_pos=(0,0)
+        self.dstar=None
+        self.grid=None
         self.tf_broadcaster=tf2_ros.StaticTransformBroadcaster()
         static_tf=TransformStamped()
         static_tf.header.stamp=rospy.Time.now()
@@ -30,6 +41,12 @@ class StochasticMapROS:
         static_tf.transform.translation.z=0.0
         static_tf.transform.rotation.w=1.0
         self.tf_broadcaster.sendTransform(static_tf)
+    def odom_callback(self, msg):
+        world_x=msg.pose.pose.position.x-12.25
+        world_y=msg.pose.pose.position.y-12.25
+        gx=max(0, min(self.width-1, int((world_x+12.5)/self.resolution)))
+        gy=max(0, min(self.height-1, int((world_y+12.5)/self.resolution)))
+        self.robot_grid_pos=(gx,gy)
     def generate_and_publish_map(self,ambient_density):
         start_node = (0, 0)
         goal_node = (49, 49)
@@ -38,7 +55,8 @@ class StochasticMapROS:
         width = 50
         height = 50
         map_instance = Map(width=50, height=50, density_rate=ambient_density, hardness_rate=0.5, start=start_node, goal=goal_node, seed=42)
-        grid = map_instance.generate_map()
+        self.grid = map_instance.generate_map()
+        grid=self.grid
 
         # Publish the generated map as a PoseStamped message
         grid_msg = OccupancyGrid()
@@ -46,6 +64,22 @@ class StochasticMapROS:
         grid_msg.header.frame_id = "map"
         grid_msg.info.width = 50
         grid_msg.info.height = 50
+
+        # marker 3D for obstacles
+        self.dyn_marker=Marker()
+        self.dyn_marker.header.frame_id="map"
+        self.dyn_marker.ns="dynamic_obstacles"
+        self.dyn_marker.id=1
+        self.dyn_marker.type=Marker.CUBE_LIST
+        self.dyn_marker.action=Marker.ADD
+        self.dyn_marker.pose.orientation.w=1.0
+        self.dyn_marker.scale.x=self.resolution
+        self.dyn_marker.scale.y=self.resolution
+        self.dyn_marker.scale.z=self.wall_height
+        self.dyn_marker.color.r=0.95
+        self.dyn_marker.color.g=0.15
+        self.dyn_marker.color.b=0.15
+        self.dyn_marker.color.a=0.95
 
         #position
         grid_msg.info.origin.position.x = -12.5
@@ -93,8 +127,36 @@ class StochasticMapROS:
         self.map_pub.publish(grid_msg)
         self.wall_pub.publish(marker)
 
-        route, _ = self.path_finding(grid, start_node, goal_node)
-        self.publish_path(route, resolution)
+        self.dstar=DStarLite(grid=grid, start=start_node, goal=goal_node)
+        initial_route=self.dstar.get_path()
+        self.publish_path(initial_route, resolution)
+    def obstacle_callback(self, msg):
+        if self.dstar is None:
+            return
+        obs_x=max(0, min(self.width-1, int((msg.x+12.5)/self.resolution)))
+        obs_y=max(0, min(self.height-1, int((msg.y+12.5)/self.resolution)))
+
+        # ignore if the obstacle is a wall or goal
+        if self.grid[obs_y][obs_x]==float('inf') or (obs_x, obs_y)==self.dstar.goal or (obs_x, obs_y)==self.robot_grid_pos:
+            return
+        rospy.logwarn(f"Dynamic obstacle detected at grid position: ({obs_x},{obs_y})")
+
+        prev_cost=self.grid[obs_y][obs_x]
+        self.dstar.update_obstacle((obs_x, obs_y), self.robot_grid_pos)
+        new_route=self.dstar.get_path()
+        if not new_route:
+            rospy.logwarn("No path found after adding the dynamic obstacle. Reverting the change.")
+            self.dstar.update_obstacle((obs_x, obs_y), self.robot_grid_pos, prev_cost)  # Revert the change
+            return
+        # Draw the new red object in 3D
+        p=Point(x=-12.5+(obs_x+0.5)*self.resolution, y=-12.5+(obs_y+0.5)*self.resolution, z=self.wall_height/2.0)
+        self.dyn_marker.header.stamp=rospy.Time.now()
+        self.dyn_marker.points.append(p)
+        self.dyn_obs_pub.publish(self.dyn_marker)
+
+        # Replan the path incrementally since the robot's position
+        self.publish_path(new_route, self.resolution)
+
     def path_finding(self, grid, start, goal):
         route = a_star(grid, start, goal)
         show_route = visualize_path(cost_map=grid, path=route, start=start, goal=goal)

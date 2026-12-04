@@ -45,7 +45,12 @@ class DStarLite:
             heapq.heappush(self.U, (self.calculate_key(u), u))
     def compute_shortest_path(self):
         sx, sy=self.start
+        max_iterations=self.width*self.height*10
+        iterations=0
         while self.U!=[] and (self.U[0][0]<self.calculate_key(self.start) or self.rhs[sy][sx]!=self.g[sy][sx]):
+            iterations+=1
+            if iterations>max_iterations:
+                break
             k_old, u=heapq.heappop(self.U)
             k_new=self.calculate_key(u)
             ux, uy=u
@@ -59,10 +64,10 @@ class DStarLite:
                 self.g[uy][ux]=float('inf')
                 for s in self.get_neighbors(u)+[u]:
                     self.update_vertex(s)
-    def update_obstacle(self, obs_pos, robot_pos):
+    def update_obstacle(self, obs_pos, robot_pos, new_cost=float('inf')):
         self.km+=self.heuristic(self.start, robot_pos)
         self.start=robot_pos
-        self.grid[obs_pos[1]][obs_pos[0]]=float('inf')
+        self.grid[obs_pos[1]][obs_pos[0]]=new_cost
         self.update_vertex(obs_pos)
         for s in self.get_neighbors(obs_pos):
             self.update_vertex(s)
