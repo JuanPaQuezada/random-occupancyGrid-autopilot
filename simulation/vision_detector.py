@@ -1,17 +1,18 @@
 import rospy
 import numpy as np
 from sensor_msgs.msg import Image
+from visualization_msgs.msg import Marker
 from geometry_msgs.msg import Point
 from nav_msgs.msg import Odometry, Path
 import cv2
 import random
-
+import math
 class VisionDetector:
     def __init__(self):
         rospy.init_node('vision_detector_node', anonymous=True)
         self.img_sub=rospy.Publisher('/camera/image_processed', Image, queue_size=1)
         self.obs_pub=rospy.Publisher('/detected_obstacles', Point, queue_size=10)
-        
+        self.fov_pub=rospy.Publisher('/fov_cone', Marker, queue_size=1) 
         rospy.Subscriber('/odom', Odometry, self.odom_callback)
         rospy.Subscriber('/planned_path', Path, self.path_callback)
 
@@ -61,6 +62,37 @@ class VisionDetector:
         msg.data=frame.tobytes()
         self.img_sub.publish(msg)
 
+    def publish_fov_cone(self, is_detecting=False):
+        marker = Marker()
+        marker.header.frame_id = "base_footprint"  
+        marker.header.stamp = rospy.Time.now()
+        marker.ns = "camera_fov"
+        marker.id = 0
+        marker.type = Marker.TRIANGLE_LIST
+        marker.action = Marker.ADD
+        marker.pose.orientation.w = 1.0
+        marker.scale.x = 1.0
+        marker.scale.y = 1.0
+        marker.scale.z = 1.0
+
+        if is_detecting:
+            marker.color.r, marker.color.g, marker.color.b = 1.0, 0.5, 0.0
+            marker.color.a = 0.45
+        else:
+            marker.color.r, marker.color.g, marker.color.b = 0.1, 0.7, 1.0
+            marker.color.a = 0.30
+
+        range_dist = 3.5
+        fov_angle = math.radians(60)
+        segments = 16  
+        origin = Point(x=0.05, y=0.0, z=0.03)         
+        for i in range(segments):
+            a1 = -fov_angle / 2.0 + (fov_angle * i / segments)
+            a2 = -fov_angle / 2.0 + (fov_angle * (i + 1) / segments)
+            p1 = Point(x=range_dist * math.cos(a1), y=range_dist * math.sin(a1), z=0.03)
+            p2 = Point(x=range_dist * math.cos(a2), y=range_dist * math.sin(a2), z=0.03)
+            marker.points.extend([origin, p1, p2])
+        self.fov_pub.publish(marker)
     def run(self):
         while not rospy.is_shutdown():
             if(rospy.Time.now()-self.last_spawn_time).to_sec()>random.uniform(3,8) and len(self.current_path)>8:
@@ -83,6 +115,7 @@ class VisionDetector:
                         self.active_cone_world=None #Avoid publishing the same obstacle multiple time 
                         self.obstacle_reported=False
             self.publish_ros_image(processed_frame)
+            self.publish_fov_cone(is_detecting=(self.active_cone_world is not None))
             self.rate.sleep()
 if __name__=="__main__":
     try:
