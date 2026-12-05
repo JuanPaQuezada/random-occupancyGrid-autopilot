@@ -164,3 +164,9 @@ The map node subscribes to `/detected_obstacles`, converts the reported position
     <img width="240" height="167" alt="image" src="https://github.com/user-attachments/assets/59fce77c-cd56-4415-9d31-fad3dc36df65" />
 </p>
 
+## Camera Field of View and Tesla Obstacle Model
+
+The simulation now visualizes the camera's field of view (FOV) as a cone. The cone changes color depending on whether the camera publisher detects an object within its range of vision, making the camera's detection state visible in the scene.
+
+The previous red rectangular obstacle has been replaced with an imported Tesla model in compressed STL format. Using the vehicle model as an obstacle provides a more representative object for the robot to encounter during the simulation.
+
