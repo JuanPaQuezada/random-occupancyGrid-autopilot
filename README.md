@@ -46,6 +46,7 @@ flowchart TD
     START --> M1_INIT
     M1_INIT --> M1_NOISE["Calculate continuous Perlin / Gaussian noise"]:::process
     M1_NOISE --> M1_CELL{"Is noise > threshold?"}:::condition
+python3 -c "import trimesh; m = trimesh.load('simulation/roadster.stl', force='mesh'); m.apply_translation([-m.centroid[0], -m.centroid[1], -m.bounds[0][2]]); m.export('simulation/roadster.stl')"
 
     M1_CELL -->|Yes| M1_WALL["Assign impassable obstacle<br/>Cost = ∞"]:::process
     M1_CELL -->|No| M1_COST["Assign continuous terrain<br/>Cost ≥ 1"]:::process
@@ -169,4 +170,6 @@ The map node subscribes to `/detected_obstacles`, converts the reported position
 The simulation now visualizes the camera's field of view (FOV) as a cone. The cone changes color depending on whether the camera publisher detects an object within its range of vision, making the camera's detection state visible in the scene.
 
 The previous red rectangular obstacle has been replaced with an imported Tesla model in compressed STL format. Using the vehicle model as an obstacle provides a more representative object for the robot to encounter during the simulation.
-
+<p align="center">
+    <img width="200" height="200" alt="image" src="https://github.com/user-attachments/assets/3911ba3d-279e-4c7e-9605-1c7f7c4e1b8d" />
+</p>
