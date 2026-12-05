@@ -9,7 +9,7 @@ import rospy
 from std_msgs.msg import String
 from geometry_msgs.msg import Point, PoseStamped, TransformStamped
 from nav_msgs.msg import OccupancyGrid, Path, Odometry
-from visualization_msgs.msg import Marker
+from visualization_msgs.msg import Marker, MarkerArray
 from src.mazeMapping import Map 
 from src.pathfinding_engine import a_star, visualize_path
 import tf2_ros
@@ -20,7 +20,9 @@ class StochasticMapROS:
         rospy.init_node('stochastic_map_node', anonymous=True)
         self.map_pub = rospy.Publisher('/stochastic_map', OccupancyGrid, queue_size=10, latch=True)
         self.wall_pub = rospy.Publisher('/maze_walls_3d', Marker, queue_size=10,latch=True)
-        self.dyn_obs_pub = rospy.Publisher('/dynamic_obstacles_3d', Marker, queue_size=10, latch=True)
+        self.dyn_obs_pub = rospy.Publisher('/dynamic_obstacles_3d', MarkerArray, queue_size=10, latch=True)
+        self.dyn_cars_array=MarkerArray()
+        self.car_id_counter=0
         self.path_pub=rospy.Publisher('/planned_path', Path, queue_size=10, latch=True) 
         rospy.Subscriber('/odom', Odometry, self.odom_callback)
         rospy.Subscriber('/detected_obstacles', Point, self.obstacle_callback)
@@ -151,12 +153,42 @@ class StochasticMapROS:
         # Draw the new red object in 3D
         p=Point(x=-12.5+(obs_x+0.5)*self.resolution, y=-12.5+(obs_y+0.5)*self.resolution, z=self.wall_height/2.0)
         self.dyn_marker.header.stamp=rospy.Time.now()
-        self.dyn_marker.points.append(p)
-        self.dyn_obs_pub.publish(self.dyn_marker)
-
+       
+        wx = -12.5 + (obs_x + 0.5) * self.resolution
+        wy = -12.5 + (obs_y + 0.5) * self.resolution
+        self.add_3d_car_obstacle(wx, wy)
         # Replan the path incrementally since the robot's position
         self.publish_path(new_route, self.resolution)
 
+    def add_3d_car_obstacle(self, wx, wy):
+        car = Marker()
+        car.header.frame_id = "map"
+        car.header.stamp = rospy.Time.now()
+        car.ns = "tesla_obstacles"
+        car.id = self.car_id_counter
+        car.type = Marker.MESH_RESOURCE
+        car.mesh_resource = "file:///workspace/simulation/roadster.stl"
+        car.action = Marker.ADD
+
+        car.pose.position.x = wx
+        car.pose.position.y = wy
+        car.pose.position.z = 0.0
+        car.pose.orientation.w = 1.0
+
+        # Escala inicial (ajustable si el STL viene en milímetros o metros)
+        car.scale.x = 0.003
+        car.scale.y = 0.003
+        car.scale.z = 0.003
+
+        # Color rojo Tesla
+        car.color.r = 0.90
+        car.color.g = 0.10
+        car.color.b = 0.10
+        car.color.a = 1.0
+
+        self.dyn_cars_array.markers.append(car)
+        self.car_id_counter += 1
+        self.dyn_obs_pub.publish(self.dyn_cars_array)
     def path_finding(self, grid, start, goal):
         route = a_star(grid, start, goal)
         show_route = visualize_path(cost_map=grid, path=route, start=start, goal=goal)

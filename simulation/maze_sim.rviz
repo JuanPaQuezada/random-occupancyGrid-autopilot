@@ -6,7 +6,10 @@ Panels:
       Expanded:
         - /Global Options1
         - /Status1
+        - /Marker1
         - /RobotModel1
+        - /MarkerArray1
+        - /MarkerArray1/Status1
       Splitter Ratio: 0.5
     Tree Height: 361
   - Class: rviz/Selection
@@ -143,14 +146,6 @@ Visualization Manager:
       Update Interval: 0
       Value: true
       Visual Enabled: true
-    - Class: rviz/Marker
-      Enabled: true
-      Marker Topic: /dynamic_obstacles_3d
-      Name: Marker
-      Namespaces:
-        dynamic_obstacles: true
-      Queue Size: 100
-      Value: true
     - Class: rviz/Image
       Enabled: true
       Image Topic: /camera/image_processed
@@ -169,6 +164,14 @@ Visualization Manager:
       Name: Marker
       Namespaces:
         camera_fov: true
+      Queue Size: 100
+      Value: true
+    - Class: rviz/MarkerArray
+      Enabled: true
+      Marker Topic: /dynamic_obstacles_3d
+      Name: MarkerArray
+      Namespaces:
+        {}
       Queue Size: 100
       Value: true
   Enabled: true
