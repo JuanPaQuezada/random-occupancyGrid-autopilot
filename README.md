@@ -31,63 +31,95 @@ From a scientific perspective, the design separates two processes with different
     <img width="1030" height="959" alt="image" src="https://github.com/user-attachments/assets/fc97a803-733a-498f-b10b-a83800ac1200" />
 </p>
 
+## Project Flow
+
 ```mermaid
 flowchart TD
-    %% Node styles
-    classDef startEnd fill:#F1C40F,stroke:#D68910,stroke-width:2px,color:#000;
-    classDef process fill:#3498DB,stroke:#2980B9,stroke-width:2px,color:#fff;
-    classDef condition fill:#E67E22,stroke:#D35400,stroke-width:2px,color:#fff;
-    classDef sub fill:#9B59B6,stroke:#8E44AD,stroke-width:2px,color:#fff;
+    START(["Simulation start"]):::start
 
-    %% Main flow
-    START([Game start]):::startEnd
-    M1_INIT["Module 1: Initialize an N × M grid"]:::process
+    subgraph Environment["1. Environment and launch"]
+        DOCKER["Docker<br/>ROS Noetic + dependencies"]:::process
+        LAUNCH["simulation.launch"]:::process
+        WORLD["TurtleBot3 robot<br/>Gazebo / fake simulation"]:::process
+        DOCKER --> LAUNCH --> WORLD
+    end
 
-    START --> M1_INIT
-    M1_INIT --> M1_NOISE["Calculate continuous Perlin / Gaussian noise"]:::process
-    M1_NOISE --> M1_CELL{"Is noise > threshold?"}:::condition
-python3 -c "import trimesh; m = trimesh.load('simulation/roadster.stl', force='mesh'); m.apply_translation([-m.centroid[0], -m.centroid[1], -m.bounds[0][2]]); m.export('simulation/roadster.stl')"
+    subgraph Mapping["2. Stochastic map generation"]
+        MAP["StochasticMapROS node"]:::process
+        HASH["Spatial hashing<br/>Seeded 50 × 50 grid"]:::process
+        KRUSKAL["Kruskal + Union-Find<br/>Carved guaranteed corridors"]:::algorithm
+        GRID["OccupancyGrid<br/>Free: 0 / Wall: 100"]:::process
 
-    M1_CELL -->|Yes| M1_WALL["Assign impassable obstacle<br/>Cost = ∞"]:::process
-    M1_CELL -->|No| M1_COST["Assign continuous terrain<br/>Cost ≥ 1"]:::process
+        MAP --> HASH --> KRUSKAL --> GRID
+    end
 
-    M1_WALL --> M1_WAVE["Run the Wavefront validator from the goal"]:::sub
-    M1_COST --> M1_WAVE
+    subgraph Planning["3. Initial path planning"]
+        DSTAR_INIT["D* Lite initialization<br/>Start (0,0) → Goal (49,49)"]:::algorithm
+        ROUTE["Publish /planned_path"]:::topic
+        GRID --> DSTAR_INIT --> ROUTE
+    end
 
-    M1_WAVE --> M1_VALID{"Is there an open and solvable path?"}:::condition
-    M1_VALID -->|False| M1_INIT
-    M1_VALID -->|True| M3_MODE["Module 3: Select game mode"]:::process
+    subgraph Runtime["4. ROS runtime loop"]
+        ODOM["/odom"]:::topic
+        FOLLOWER["Autopilot follower<br/>Pure pursuit controller"]:::process
+        CMD["/cmd_vel"]:::topic
+        VISION["Vision detector<br/>Synthetic camera frame"]:::process
+        HSV["HSV segmentation<br/>Contour detection"]:::algorithm
+        DETECTED["/detected_obstacles"]:::topic
 
-    %% Game modes
-    M3_MODE --> M3_CHOICE{"Which mode?"}:::condition
+        ROUTE --> FOLLOWER
+        WORLD --> ODOM --> FOLLOWER
+        FOLLOWER --> CMD --> WORLD
+        ROUTE --> VISION
+        ODOM --> VISION
+        VISION --> HSV --> DETECTED
+    end
 
-    M3_CHOICE -->|MvM| M2_MVM["Autonomous competition:<br/>A* with Manhattan vs. D* / Wavefront"]:::process
-    M3_CHOICE -->|HvM| M2_HVM["Human vs. CPU in real time"]:::process
-    M3_CHOICE -->|HvH| M2_HVH["Local manual multiplayer"]:::process
+    subgraph Replanning["5. Dynamic obstacle replanning"]
+        UPDATE["Map node converts Point<br/>to grid coordinates"]:::process
+        VALID{"Obstacle is valid?"}:::decision
+        REPLAN["D* Lite incremental update<br/>Repair from robot position"]:::algorithm
+        VALID_ROUTE{"A new route exists?"}:::decision
+        REVERT["Restore previous cost<br/>Keep existing route"]:::warning
+        PUBLISH["Publish revised path<br/>Add Tesla marker"]:::topic
 
-    %% Navigation engine
-    M2_MVM --> M2_ASTAR
-    M2_HVM --> M2_ASTAR
-    M2_ASTAR["Module 2: A* engine<br/>Evaluates f(n) = g(n) + h(n)"]:::sub
+        DETECTED --> UPDATE --> VALID
+        VALID -->|No| REVERT
+        VALID -->|Yes| REPLAN --> VALID_ROUTE
+        VALID_ROUTE -->|No| REVERT
+        VALID_ROUTE -->|Yes| PUBLISH
+        PUBLISH --> ROUTE
+    end
 
-    M2_ASTAR --> M2_LOOP{"Is the OPEN list empty?"}:::condition
-    M2_LOOP -->|Yes| M4_ERR["Module 4: Report route error"]:::process
-    M2_LOOP -->|No| M2_POP["Extract the node with the lowest f(n)"]:::process
+    subgraph Visualization["6. Visualization"]
+        RVIZ["RViz"]:::process
+        MAPVIEW["Occupancy grid"]:::topic
+        WALLS["3D wall markers"]:::topic
+        DYN["Dynamic obstacle markers"]:::topic
+        FOV["Camera FOV cone"]:::topic
 
-    M2_POP --> M2_META{"Is the current node the goal?"}:::condition
-    M2_META -->|Yes| M4_METRICS["Module 4: Trace the path and display metrics<br/>(ms, nodes)"]:::process
-    M2_META -->|No| M2_EXPAND["Expand orthogonal neighbors<br/>and add traversal costs c"]:::process
+        GRID --> MAPVIEW --> RVIZ
+        GRID --> WALLS --> RVIZ
+        PUBLISH --> DYN --> RVIZ
+        VISION --> FOV --> RVIZ
+    end
 
-    M2_EXPAND --> M2_DYN{"Does a stochastic event occur<br/>or does the map change?"}:::condition
-    M2_DYN -->|Yes| M2_DSTAR["Reverse replanning with D*"]:::sub
-    M2_DYN -->|No| M2_LOOP
+    START --> Environment
+    Environment --> Mapping
 
-    M2_DSTAR --> M2_LOOP
+    classDef start fill:#C084FC,stroke:#E9D5FF,stroke-width:3px,color:#150B2E;
+    classDef process fill:#24123F,stroke:#A78BFA,stroke-width:2px,color:#F5F3FF;
+    classDef algorithm fill:#4C1D95,stroke:#C4B5FD,stroke-width:2px,color:#FFFFFF;
+    classDef topic fill:#312E81,stroke:#818CF8,stroke-width:2px,color:#FFFFFF;
+    classDef decision fill:#581C87,stroke:#D8B4FE,stroke-width:2px,color:#FFFFFF;
+    classDef warning fill:#3F1D2E,stroke:#F472B6,stroke-width:2px,color:#FFFFFF;
 
-    %% Completion
-    M4_ERR --> END([End of game]):::startEnd
-    M2_HVH --> M4_METRICS
-    M4_METRICS --> END
+    style Environment fill:#120D1F,stroke:#7C3AED,stroke-width:2px,color:#DDD6FE
+    style Mapping fill:#120D1F,stroke:#7C3AED,stroke-width:2px,color:#DDD6FE
+    style Planning fill:#120D1F,stroke:#7C3AED,stroke-width:2px,color:#DDD6FE
+    style Runtime fill:#120D1F,stroke:#7C3AED,stroke-width:2px,color:#DDD6FE
+    style Replanning fill:#120D1F,stroke:#7C3AED,stroke-width:2px,color:#DDD6FE
+    style Visualization fill:#120D1F,stroke:#7C3AED,stroke-width:2px,color:#DDD6FE
 ```
 
 To generate the pseudorandom maze dynamically, the `generate_map` method uses Python's `time` library to create a seed from `time.thread_time_ns()`. This value is assigned to `self.seed`, allowing each maze generation to use a different time-based seed while preserving deterministic spatial hashing and corridor generation for that specific maze.
