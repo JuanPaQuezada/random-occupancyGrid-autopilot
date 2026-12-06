@@ -249,7 +249,7 @@ flowchart TD
     START([Inicio de la simulación]) --> DOCKER[Docker: ROS Noetic y dependencias]
     DOCKER --> LAUNCH[simulation.launch]
     LAUNCH --> ROBOT[TurtleBot3 en simulación fake]
-    ROBOT --> ODOM[/odom]
+    ROBOT --> ODOM[odom]
     MAP[stocasticMapROS.py: genera mapa 50 × 50] --> HASH[Spatial hashing y semilla]
     HASH --> KRUSKAL[Kruskal y corredores transitables]
     KRUSKAL --> GRID[/stochastic_map: OccupancyGrid]
