@@ -252,17 +252,17 @@ flowchart TD
     ROBOT --> ODOM[odom]
     MAP[stocasticMapROS.py: genera mapa 50 × 50] --> HASH[Spatial hashing y semilla]
     HASH --> KRUSKAL[Kruskal y corredores transitables]
-    KRUSKAL --> GRID[/stochastic_map: OccupancyGrid]
+    KRUSKAL --> GRID[stochastic_map: OccupancyGrid]
     GRID --> DSTAR[D* Lite: ruta inicial]
-    DSTAR --> PATH[/planned_path]
+    DSTAR --> PATH[planned_path]
     ODOM --> FOLLOWER[Seguidor de waypoints]
     PATH --> FOLLOWER
-    FOLLOWER --> CMD[/cmd_vel]
+    FOLLOWER --> CMD[cmd_vel]
     CMD --> ROBOT
     PATH --> VISION[Publisher de cámara simulada]
     ODOM --> VISION
     VISION --> CV[HSV y detección de contornos]
-    CV --> DETECT[/detected_obstacles]
+    CV --> DETECT[detected_obstacles]
     DETECT --> UPDATE[Conversión a celda y actualización del mapa]
     UPDATE --> REPLAN[D* Lite: reparación incremental]
     REPLAN --> PATH
