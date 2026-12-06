@@ -472,7 +472,6 @@ El mapa y la percepción son sintéticos; esa abstracción mantiene el experimen
 - NumPy.
 - OpenCV.
 - pytest.
-- Pygame, usado únicamente por una interfaz experimental no integrada al flujo principal.
 
 ## 19. Cómo ejecutar el proyecto
 
