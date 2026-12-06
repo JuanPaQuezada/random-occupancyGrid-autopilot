@@ -66,17 +66,19 @@ Diseñar e implementar un sistema de navegación autónoma que genere un entorno
 
 ## 6. Planeación y distribución de actividades
 
+
 | Actividad | Responsable | Estado |
 |---|---|---|
-| Definición del problema y objetivos | Pendiente | Pendiente |
-| Diseño del modelo de mapa y cuadrícula | Pendiente | Pendiente |
-| Implementación de generación de obstáculos y corredores | Pendiente | Pendiente |
-| Implementación de A* y D* Lite | Pendiente | Pendiente |
-| Integración con ROS y RViz | Pendiente | Pendiente |
-| Implementación del detector de obstáculos | Pendiente | Pendiente |
-| Diseño e ejecución de pruebas | Pendiente | Pendiente |
-| Documentación y preparación de la defensa | Pendiente | Pendiente |
-| Cronograma con fechas y seguimiento | Pendiente | Pendiente |
+| Definición del problema y objetivos | Juan Pablo y Christopher | Terminado |
+| Diseño del modelo de mapa y cuadrícula | Juan Pablo y Brandon | Terminado |
+| Implementación de generación de obstáculos y corredores | Juan Pablo | Terminado |
+| Implementación de A* y D* Lite | Axel y Juan Pablo | Terminado |
+| Integración con ROS y RViz | Juan Pablo | Terminado |
+| Implementación del detector de obstáculos | Juan Pablo | Terminado |
+| Diseño e ejecución de pruebas | Axel | Terminado |
+| Documentación y preparación de la defensa | Jonathan y Christopher | Terminado |
+| Cronograma con fechas y seguimiento | Brandon | Terminado |
+
 
 **Cronograma:** pendiente de completar por el equipo.
 
