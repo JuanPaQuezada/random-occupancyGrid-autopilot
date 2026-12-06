@@ -8,9 +8,11 @@
 
 **Fecha:** 10 de diciembre de 2026
 
-**Integrantes:** Pendiente
-
-**Responsabilidades:** Pendiente
+**Integrantes:** 
+- Juan Pablo Quezada Jimenez 
+- Axel Armando Belin Castorena
+- Jonathan Eduardo Rodriguez Perez
+- Ian Christopher Hernandez Mera
 
 ---
 
@@ -129,19 +131,6 @@ La generación del mapa utiliza:
 
 Los datos no provienen de una ciudad real ni de OpenStreetMap. Se generan de forma programática y sirven como entorno simulador. La semilla dinámica hace que cada ejecución tenga una distribución potencialmente distinta.
 
-### Servicios o ubicaciones urbanas
-
-En el estado actual no existen datos de:
-
-- hospitales,
-- estaciones de bomberos,
-- estaciones de ambulancias,
-- zonas de atención,
-- incidentes,
-- capacidades de recursos,
-- restricciones de asignación.
-
-Estos datos deben agregarse si se adapta el proyecto a la problemática de emergencias urbanas.
 
 ## 10. Algoritmos implementados y su funcionamiento
 
@@ -222,24 +211,6 @@ El seguidor aplica un controlador proporcional:
 - gira en el sitio si la diferencia angular supera 0.4 rad,
 - limita la velocidad lineal a `0.85`.
 
-### 10.9 Algoritmos no implementados
-
-La versión actual no implementa las siguientes opciones solicitadas por la asignación:
-
-- DFS como recorrido independiente,
-- BFS como recorrido de ciudad independiente,
-- componentes conexas o fuertemente conexas,
-- Kosaraju o Tarjan,
-- Dijkstra,
-- Bellman-Ford,
-- Floyd-Warshall,
-- verificación general de si el grafo es árbol,
-- Prim, excepto el uso de Kruskal,
-- grafos bipartitos,
-- pareos,
-- Teorema de Hall,
-- Hopcroft-Karp,
-- algoritmo húngaro.
 
 ## 11. Análisis de complejidad Big-O
 
@@ -443,13 +414,3 @@ docker build -t stochastic-maze-autopilot:noetic .
 ```bash
 python3 -m pytest test/test_algorithms.py -v
 ```
-
-## 19. Limitaciones conocidas
-
-- `main.py` está vacío.
-- `hardness_rate` se recibe en `Map`, pero no modifica el comportamiento actual.
-- La interfaz Pygame no está integrada con ROS.
-- La semilla de ejecución es dinámica y dificulta comparar resultados.
-- No existe integración con mapas de ciudades reales.
-- No existen módulos de asignación de ambulancias o brigadas.
-- No existe un Catkin package propio; el repositorio ejecuta scripts dentro de un entorno con paquetes externos.
