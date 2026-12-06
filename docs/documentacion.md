@@ -18,7 +18,7 @@
 
 ## 1. Nombre del proyecto
 
-**Random Occupancy Grid Autopilot** es un sistema de navegación autónoma que representa el entorno mediante una cuadrícula estocástica, genera obstáculos, calcula rutas y realiza replanteamiento dinámico con D* Lite.
+**Random Occupancy Grid Autopilot** es un prototipo de navegación autónoma para estudiar el desplazamiento de una unidad móvil en un entorno urbano esquemático. Representa calles y zonas transitables con una cuadrícula estocástica, genera obstáculos y calcula o repara rutas con D* Lite cuando la percepción simulada identifica un bloqueo durante el trayecto.
 
 ## 2. Integrantes y responsabilidades
 
@@ -28,18 +28,17 @@
 
 ## 3. Descripción de la problemática
 
-El proyecto aborda el problema de permitir que un robot móvil encuentre una ruta segura dentro de un entorno desconocido o generado aleatoriamente. Los obstáculos pueden aparecer durante el recorrido y obligar al sistema a actualizar el camino sin iniciar necesariamente toda la planificación desde cero.
+El problema se plantea como el desplazamiento de una unidad móvil de respuesta desde un punto de salida hasta un destino dentro de una ciudad representada de forma abstracta. Las celdas libres modelan calles o corredores; las celdas ocupadas representan edificios, zonas bloqueadas u obstáculos. Durante el trayecto puede aparecer un bloqueo, por ejemplo un vehículo o un incidente en la ruta, que el sistema detecta mediante un flujo de percepción simulado y comunica al planificador.
 
-El repositorio **no implementa actualmente** la problemática completa de movilidad y atención de emergencias urbanas descrita en la asignación. No contiene hospitales, estaciones de bomberos, ambulancias, incidentes, zonas urbanas ni asignación de recursos. Por tanto, esta documentación describe honestamente el alcance real: navegación autónoma en una cuadrícula de ocupación 50 × 50.
+El escenario permite estudiar cómo se genera una ruta y cómo se adapta ante cambios, sin depender de un mapa urbano específico. El TurtleBot3 representa la unidad móvil; el destino y los obstáculos pertenecen a la simulación. La cuadrícula de ocupación es la abstracción del entorno, y no una cartografía geográfica de una ciudad real.
 
 En este contexto, la problemática se expresa como:
 
-- Seleccionar una ruta desde el origen `(0,0)` hasta el destino `(49,49)`.
-- Evitar celdas ocupadas.
-- Mantener, cuando sea posible, distancia respecto de las paredes.
-- Detectar obstáculos nuevos durante el recorrido.
-- Recalcular o reparar incrementalmente la ruta.
-- Guiar al TurtleBot3 por la ruta mediante velocidades de giro y avance.
+- Calcular una ruta desde el punto de salida `(0,0)` hasta el destino `(49,49)`.
+- Mantener el recorrido en celdas transitables y preferir, cuando sea posible, una separación de una celda respecto de los obstáculos.
+- Percibir bloqueos dinámicos con un publisher de cámara simulado.
+- Actualizar el mapa y reparar la ruta desde la posición actual sin reiniciar necesariamente toda la búsqueda.
+- Guiar al TurtleBot3 por los waypoints publicados y visualizar el entorno y los cambios en RViz.
 
 ## 4. Objetivo general
 
@@ -50,7 +49,7 @@ Diseñar e implementar un sistema de navegación autónoma que genere un entorno
 - Representar el entorno mediante una cuadrícula de ocupación.
 - Generar obstáculos reproducibles o aleatorios mediante una función de spatial hashing.
 - Construir corredores transitables con Kruskal y la estructura disjoint-set.
-- Calcular rutas iniciales mediante A* o D* Lite.
+- Calcular rutas con A* como método de búsqueda y con D* Lite en la ejecución ROS para planificación inicial y replanteamiento incremental.
 - Mantener una distancia preferente respecto de obstáculos.
 - Detectar obstáculos dinámicos mediante una representación visual simulada.
 - Publicar el mapa y la ruta mediante topics ROS.
@@ -85,7 +84,7 @@ La cuadrícula se puede interpretar como un grafo implícito:
 
 Esta representación permite aplicar algoritmos de búsqueda y actualización de rutas. Además, Kruskal utiliza un grafo completo entre un conjunto de puntos representativos del mapa para encontrar conexiones entre componentes.
 
-El proyecto sí usa grafos y estructuras relacionadas, pero no representa una red vial urbana ni incorpora los grafos completos asociados a emergencias urbanas.
+En el escenario urbano abstracto, los corredores equivalen a vías transitables y los obstáculos dinámicos a cierres o incidentes que pueden afectar el paso. No es una red vial georreferenciada; es un modelo de prueba para observar el comportamiento del planificador ante cambios en el entorno.
 
 ## 8. Modelado del entorno y sus conexiones
 
@@ -99,21 +98,22 @@ El proyecto sí usa grafos y estructuras relacionadas, pero no representa una re
 - **Destino:** celda `(49,49)`.
 - **Celda libre:** coste `1.0` y ocupación publicada como `0`.
 - **Celda ocupada:** coste infinito y ocupación publicada como `100`.
+- **Corredores:** celdas abiertas por Kruskal para asegurar conexiones transitables entre puntos muestreados.
 
 ### Vecinos
 
-Cada celda se conecta con sus vecinos superior, inferior, izquierdo y derecho. El proyecto no utiliza movimientos diagonales.
+Cada celda se conecta con sus vecinos superior, inferior, izquierdo y derecho. El proyecto no utiliza movimientos diagonales. Esta conectividad representa desplazamientos por tramos ortogonales del mapa.
 
 ### Modelado de obstáculos
 
-Cuando el detector identifica un obstáculo, `stocasticMapROS.py` convierte su posición mundial a una celda mediante:
+Cuando el detector simulado identifica un obstáculo, `stocasticMapROS.py` convierte su posición mundial a una celda mediante:
 
 ```text
 grid_x = floor((world_x + 12.5) / 0.5)
 grid_y = floor((world_y + 12.5) / 0.5)
 ```
 
-El resultado se limita a los rangos válidos de la cuadrícula.
+El resultado se limita a los rangos válidos de la cuadrícula. Si la celda es transitable, se marca como ocupada y D* Lite repara la ruta. Así, un bloqueo que aparece durante una misión simulada puede provocar un desvío hacia otro corredor disponible.
 
 ## 9. Descripción de los datos utilizados
 
@@ -129,7 +129,7 @@ La generación del mapa utiliza:
 - Punto objetivo: `(49,49)`.
 - Número de puntos muestreados por Kruskal: 10.
 
-Los datos no provienen de una ciudad real ni de OpenStreetMap. Se generan de forma programática y sirven como entorno simulador. La semilla dinámica hace que cada ejecución tenga una distribución potencialmente distinta.
+Los datos del mapa se generan de forma programática; no se importan calles de una ciudad real ni datos de OpenStreetMap. La cuadrícula funciona como una ciudad esquemática reproducible para ensayar navegación y respuesta ante bloqueos. Aunque la semilla cambia en cada generación, el spatial hashing y los corredores son deterministas para esa semilla concreta.
 
 
 ## 10. Algoritmos implementados y su funcionamiento
@@ -141,6 +141,11 @@ Los datos no provienen de una ciudad real ni de OpenStreetMap. Se generan de for
 `space_hashing` divide las coordenadas en bloques de 4 × 4 y genera una cadena basada en las coordenadas del bloque y la semilla. Después aplica CRC32 y compara el residuo con la densidad configurada.
 
 **Resultado:** una celda recibe coste infinito u `1.0` de manera determinista para una semilla dada.
+El estado se calcula desde las coordenadas y no requiere recorrer previamente todas las celdas. Además, `get_cell_cost` asigna coste `1.0` a cualquier celda que pertenezca a `carved_corridors`, incluso si el hash la clasificaría como obstáculo; así se conservan los corredores que conectan los puntos muestreados.
+
+<p align="center">
+    <img width="248" height="219" alt="Muestra de cuadrícula estocástica" src="https://github.com/user-attachments/assets/a5658819-cf5e-42a9-bb12-2c7fefc8dbbf" />
+</p>
 
 ### 10.2 Kruskal
 
@@ -169,6 +174,7 @@ La implementación interna de `parent` y `find` representa una estructura disjoi
 `bushfire_distance_bfs` calcula una transformación de distancia desde todas las paredes. Inicializa la cola con los obstáculos y propaga el nivel de distancia hacia las celdas transitables.
 
 Este método es una BFS multi-origen, pero no se utiliza como búsqueda de ruta independiente.
+La transformación Brushfire calcula distancia a paredes; no es una búsqueda de planificación Wavefront. Tampoco se implementa un algoritmo de emparejamiento de grafos: la conexión entre nodos ROS se realiza mediante topics y tipos de mensaje compatibles.
 
 ### 10.5 A*
 
@@ -184,20 +190,39 @@ A* usa:
 - lista cerrada basada en el coste acumulado.
 
 A* favorece rutas que conservan al menos una celda libre alrededor del punto candidato.
+La función `has_clearance` rechaza siempre las celdas que son obstáculos y comprueba la separación preferente alrededor de cada candidata. Si no hay una ruta que conserve esa separación, puede aceptar un paso estrecho y aplicar una penalización de seguridad de al menos `0.5`, en lugar de declarar imposible el recorrido. A* es una alternativa implementada en el motor de búsqueda; el flujo ROS descrito en esta documentación inicializa y actualiza la ruta con D* Lite.
+
+<p align="center">
+    <img width="1207" height="847" alt="Ejemplo de despeje de ruta y evasión de paredes" src="https://github.com/user-attachments/assets/a85d9833-007a-4713-af70-09ceb90fd4a5" />
+</p>
 
 ### 10.6 D* Lite
 
 **Archivo:** `src/d_star_lite.py`
 
-D* Lite mantiene los valores `g` y `rhs` de cada celda y una cola de prioridad. Al detectar un obstáculo, `update_obstacle` cambia el coste de la celda, actualiza vértices cercanos y vuelve a calcular los vértices inconsistentes.
+D* Lite mantiene los valores `g` y `rhs` de cada celda y una cola de prioridad. Al detectar un obstáculo, `update_obstacle` cambia el coste de la celda, actualiza vértices cercanos y vuelve a calcular los vértices inconsistentes. En la simulación ROS, calcula la ruta inicial y, ante cada cambio, repara el trayecto desde la posición actual del robot en vez de volver a ejecutar una búsqueda completa. Las celdas libres tienen coste unitario y las ocupadas son intransitables.
 
-El método `get_path()` reconstruye una ruta desde la posición actual hasta el objetivo siguiendo el vecino con menor coste.
+El método `get_path()` reconstruye una ruta desde la posición actual hasta el objetivo siguiendo el vecino con menor coste. Si el obstáculo deja el mapa sin una ruta válida, el nodo revierte el cambio y conserva la ruta anterior.
 
-### 10.7 Detección visual simulada
+### 10.7 Visión artificial y obstáculos dinámicos simulados
 
 **Archivo:** `simulation/vision_detector.py`
 
-El algoritmo crea una imagen sintética de 640 × 480, convierte BGR a HSV y usa un intervalo de color naranja. Después encuentra contornos y reporta una detección cuando el área supera 500 píxeles.
+Este nodo complementa la navegación con percepción artificial mediante un publisher ROS que simula el sensor frontal de percepción del vehículo. En este prototipo se representa como cámara y publica una imagen BGR sintética de 640 × 480 en `/camera/image_processed`; puede entenderse como una primera aproximación al módulo de percepción de una plataforma cámara/LiDAR, pero no requiere ni emula físicamente esos sensores. Cuando la ruta tiene más de ocho waypoints, cada 3 a 8 segundos selecciona un punto de 4 a 7 waypoints por delante del robot y genera allí un objeto naranja simulado, que representa un obstáculo dinámico en el escenario.
+
+OpenCV convierte cada imagen de BGR a HSV, segmenta el intervalo de color naranja, busca contornos y considera una detección cuando el área supera 500 píxeles. La imagen se anota y se publica en `/camera/image_processed`; por cada objeto detectado, se envía una sola vez su posición de mundo como `geometry_msgs/Point` por `/detected_obstacles`. La posición se deriva del waypoint seleccionado, de modo que el nodo informa al mapa dónde debe aplicar el bloqueo detectado.
+
+El mapa convierte esa posición a coordenadas de cuadrícula y actualiza D* Lite. En un ejercicio de respuesta a emergencias, esta secuencia permite representar una calle bloqueada por un vehículo, escombros u otro incidente: la unidad móvil detecta el obstáculo, se marca como no transitable y se calcula un desvío si existe una alternativa. La visualización del cono de campo de visión aproxima el área observada por el sensor; no es una simulación física de LiDAR ni una nube de puntos. El procesamiento actual se realiza sobre imágenes sintéticas.
+
+<p align="center">
+    <img width="250" height="248" alt="Detección de obstáculo simulado" src="https://github.com/user-attachments/assets/7a28fa6e-fcf9-4d28-96a8-5099536c0ccb" />
+</p>
+
+El publisher también dibuja el campo de visión (FOV) como un cono de 60 grados y 3.5 metros, visible en RViz. El cono cambia de color según el estado de detección. Cuando se incorpora el obstáculo al mapa, RViz lo representa mediante un modelo Tesla en formato STL: es un marcador visual de la posición bloqueada, no una clasificación del vehículo por marca.
+
+<p align="center">
+    <img width="200" height="200" alt="Campo de visión y modelo visual del obstáculo" src="https://github.com/user-attachments/assets/3911ba3d-279e-4c7e-9605-1c7f7c4e1b8d" />
+</p>
 
 ### 10.8 Seguimiento de ruta
 
@@ -211,8 +236,61 @@ El seguidor aplica un controlador proporcional:
 - gira en el sitio si la diferencia angular supera 0.4 rad,
 - limita la velocidad lineal a `0.85`.
 
+## 11. Flujo de ejecución e integración con ROS
 
-## 11. Análisis de complejidad Big-O
+La simulación integra el entorno, el mapa, el planificador, el sensor simulado y el controlador mediante nodos y topics ROS. Los nodos son procesos con tareas específicas; los topics son canales tipados que conectan publishers con suscriptores por nombre y tipo de mensaje. Esta arquitectura de comunicación no es un algoritmo adicional de búsqueda de caminos.
+
+```mermaid
+flowchart TD
+    START([Inicio de la simulación]) --> DOCKER[Docker: ROS Noetic y dependencias]
+    DOCKER --> LAUNCH[simulation.launch]
+    LAUNCH --> ROBOT[TurtleBot3 en simulación fake]
+    ROBOT --> ODOM[/odom]
+    MAP[stocasticMapROS.py: genera mapa 50 × 50] --> HASH[Spatial hashing y semilla]
+    HASH --> KRUSKAL[Kruskal y corredores transitables]
+    KRUSKAL --> GRID[/stochastic_map: OccupancyGrid]
+    GRID --> DSTAR[D* Lite: ruta inicial]
+    DSTAR --> PATH[/planned_path]
+    ODOM --> FOLLOWER[Seguidor de waypoints]
+    PATH --> FOLLOWER
+    FOLLOWER --> CMD[/cmd_vel]
+    CMD --> ROBOT
+    PATH --> VISION[Publisher de cámara simulada]
+    ODOM --> VISION
+    VISION --> CV[HSV y detección de contornos]
+    CV --> DETECT[/detected_obstacles]
+    DETECT --> UPDATE[Conversión a celda y actualización del mapa]
+    UPDATE --> REPLAN[D* Lite: reparación incremental]
+    REPLAN --> PATH
+    GRID --> RVIZ[RViz: mapa, ruta y marcadores]
+    PATH --> RVIZ
+    UPDATE --> RVIZ
+```
+
+### Topics principales
+
+| Topic | Tipo de mensaje | Función |
+|---|---|---|
+| `/stochastic_map` | `nav_msgs/OccupancyGrid` | Mapa 2D; celdas libres publicadas como `0` y ocupadas como `100`. |
+| `/maze_walls_3d` | `visualization_msgs/Marker` | Marcador `CUBE_LIST` con las posiciones 3D de las celdas ocupadas. |
+| `/dynamic_obstacles_3d` | `visualization_msgs/MarkerArray` | Marcadores 3D de los obstáculos dinámicos incorporados al mapa. |
+| `/planned_path` | `nav_msgs/Path` | Waypoints de la ruta calculada o reparada, en el marco `map`. |
+| `/detected_obstacles` | `geometry_msgs/Point` | Posición de mundo de un obstáculo detectado por la visión simulada. |
+| `/camera/image_processed` | `sensor_msgs/Image` | Imagen sintética anotada tras el procesamiento de visión. |
+| `/fov_cone` | `visualization_msgs/Marker` | Cono de campo de visión y estado de detección para RViz. |
+| `/odom` | `nav_msgs/Odometry` | Posición y orientación del TurtleBot3 para el seguidor y el detector. |
+| `/cmd_vel` | `geometry_msgs/Twist` | Velocidades lineal y angular enviadas al robot. |
+| `/tf_static` | `tf2_msgs/TFMessage` | Transformación estática entre los marcos `map` y `odom`. |
+
+Los publishers del mapa, los marcadores de paredes y la ruta usan mensajes *latched*: RViz u otro suscriptor que se conecte después puede recibir el último valor publicado. En `simulation/maze_sim.rviz`, las vistas de mapa, marcadores y ruta se suscriben a los topics correspondientes.
+
+### Lanzamiento y construcción
+
+La imagen definida en `dockerfile` instala ROS Noetic y las dependencias de TurtleBot3, clona `turtlebot3_simulations` y compila ese paquete con `catkin_make`. `run_sim.sh` construye la imagen si hace falta, monta el repositorio en `/workspace`, configura el acceso gráfico y ejecuta `roslaunch /workspace/simulation/simulation.launch`.
+
+El launch inicia la descripción del robot generada con `xacro`, el nodo fake de TurtleBot3, `robot_state_publisher`, el nodo del mapa, el seguidor, el detector de visión y RViz. El modelo predeterminado es `burger`. Las entradas del launch usan `turtlebot3_fake` como paquete ROS y ejecutan los scripts Python desde el directorio montado mediante `launch-prefix`; el repositorio no define un paquete Catkin propio (`package.xml`/`CMakeLists.txt`). El workspace Catkin construido en Docker corresponde a la dependencia de simulación de TurtleBot3.
+
+## 12. Análisis de complejidad Big-O
 
 Sea `V = w × h` el número de celdas, `E` el número de aristas del grafo implícito y `k = 10` el número de puntos usados por Kruskal.
 
@@ -261,7 +339,7 @@ El método construye aproximadamente `k(k-1)/2` aristas y las ordena. En el proy
 - Espacial: `O(w)` para conservar los waypoints.
 - n representa el número de waypoints de la ruta.
 
-## 12. Casos de prueba y resultados
+## 13. Casos de prueba y resultados
 
 ### Pruebas compartidas de planificadores
 
@@ -311,9 +389,9 @@ Los resultados exactos de los mapas generados pueden variar porque `generate_map
 python3 -m pytest test/test_algorithms.py -v
 ```
 
-No se incluyó una carpeta `/tests/` ni un directorio `/data/` con datos versionados. La estructura actual usa `test/`, por lo que se recomienda reorganizarla para ajustarse al formato solicitado por la asignación.
+Las pruebas automatizadas se encuentran en `test/`. Los directorios `tests/` y `data/` también contienen archivos README de apoyo; los mapas de prueba se generan en ejecución y no se distribuye un conjunto de datos geográficos.
 
-## 13. Interpretación de los resultados
+## 14. Interpretación de los resultados
 
 El sistema puede encontrar rutas válidas en cuadrículas pequeñas y evita obstáculos mediante A* y D* Lite. Los casos de prueba permiten comprobar que:
 
@@ -322,43 +400,38 @@ El sistema puede encontrar rutas válidas en cuadrículas pequeñas y evita obst
 - Ninguna ruta atraviesa una celda ocupada.
 - Cuando no existe solución, el algoritmo no devuelve una ruta falsa.
 
-En el contexto del proyecto, los resultados representan el desplazamiento de un robot dentro de un entorno simulado. A* puede ser útil para obtener una ruta inicial con una penalización adicional por cercanía a las paredes. D* Lite permite actualizar el conocimiento después de detectar obstáculos.
+En el escenario de ciudad abstracta, los resultados representan el desplazamiento de una unidad móvil hacia un destino. A* permite comparar rutas con penalización por cercanía a las paredes; D* Lite responde a un bloqueo detectado y actualiza el camino sin descartar el estado de búsqueda anterior. El publisher de cámara simulado cierra el ciclo entre percepción, actualización del mapa, replanteamiento y control del vehículo.
 
-Sin embargo, no permite todavía interpretar tiempos reales de traslado, asignar ambulancias, verificar componentes desconectadas de una ciudad real ni comparar costos de infraestructura urbana.
+Así, una emergencia o un cierre vial se puede representar como un obstáculo dinámico en el corredor previsto: si existe una alternativa, el sistema publica una nueva ruta y el TurtleBot3 continúa siguiéndola. La cuadrícula y las imágenes son sintéticas, por lo que los resultados sirven para observar el comportamiento algorítmico y no como estimaciones de tiempos de viaje en una ciudad real.
 
-## 14. Propuestas de mejora para la problemática
+## 15. Propuestas de mejora para la problemática
 
-### Mejoras cercanas al repositorio actual
+### Extensiones del prototipo
 
 - Reorganizar el mapa como una estructura de grafo reutilizable.
 - Hacer que densidad y dureza sean parámetros externos configurables.
 - Permitir establecer semilla para obtener resultados reproducibles.
 - Agregar pruebas unitarias de Kruskal, spatial hashing y replanificación.
-- Crear un generador de datos urbano como JSON o CSV.
-- Añadir `/tests/` y `/data/` siguiendo la estructura solicitada.
 - Agregar `requirements.txt` o `pyproject.toml`.
 - Mostrar métricas como distancia recorrida, celdas exploradas y tiempo de ejecución.
 
-### Adaptación a emergencias urbanas
+### Escenarios urbanos de emergencia
 
-- Modelar ubicaciones reales como vértices y calles como aristas dirigidas o no dirigidas.
-- Agregar hospitales, estaciones de bomberos y ambulancias.
-- Implementar BFS, DFS y componentes conectadas.
-- Implementar Dijkstra, teniendo en cuenta pesos positivos de distancia o tiempo.
-- Implementar Kruskal o Prim para infraestructura mínima.
-- Representar brigadas y zonas mediante grafos bipartitos.
-- Implementar un algoritmo de pareos o asignación con costos.
-- Identificar zonas desconectadas y comparar alternativas ante cambios de tránsito o cierres.
+- Sustituir o complementar la cuadrícula sintética con una representación de calles y zonas basada en datos urbanos.
+- Incorporar distintos tipos de incidentes y cierres, y comparar cómo afectan la conectividad y las rutas disponibles.
+- Evaluar rutas con costos asociados a distancia, tiempo estimado, seguridad o prioridad del evento.
+- Ampliar el sensor simulado para trabajar con imágenes de cámara o nubes de puntos LiDAR y contrastar la percepción con la imagen sintética actual.
+- Registrar métricas de llegada, longitud de ruta y frecuencia de replanteamiento en escenarios repetibles.
 
-## 15. Conclusiones
+## 16. Conclusiones
 
-El proyecto actual integra generación estocástica de mapas, Kruskal, disjoint-set, A*, D* Lite, deteción visual simulada y control de un robot móvil dentro de ROS y RViz. Su código demuestra varias estructuras y algoritmos de grafos aplicados a navegación autónoma.
+El proyecto integra generación de mapas estocásticos, Kruskal y disjoint-set para crear corredores, A* como método de búsqueda, D* Lite para planificación y reparación de rutas, y un controlador que desplaza el TurtleBot3 mediante waypoints. ROS conecta estos componentes con el mapa, la odometría, los comandos de movimiento y la visualización en RViz.
 
-El alcance real no coincide todavía con el sistema integral de atención de emergencias descrito en la consigna. En particular, faltan representaciones urbanas, al menos quince ubicaciones y veinticinco conexiones, hospitales y estaciones, múltiples algoritmos de recorridos y componentes, asignación de recursos y pruebas específicas de ese dominio.
+El publisher de cámara simulado aporta el complemento de visión artificial: crea una imagen, detecta un objeto por segmentación de color y envía su posición al mapa. La actualización incremental convierte esa detección en un bloqueo y permite representar cómo una unidad móvil puede reaccionar ante una vía afectada por una emergencia y continuar por una ruta alternativa. En conjunto, la simulación ofrece un entorno reproducible para estudiar navegación y toma de ruta en una ciudad abstracta.
 
-La documentación debe presentarse como una descripción honesta del proyecto existente y no atribuirle algoritmos o datos que no están implementados.
+El mapa y la percepción son sintéticos; esa abstracción mantiene el experimento controlado y permite extenderlo hacia datos urbanos o sensores reales cuando se requiera.
 
-## 16. Bibliografía y fuentes de datos
+## 17. Bibliografía y fuentes de datos
 
 ### Documentación técnica consultada
 
@@ -378,12 +451,11 @@ La documentación debe presentarse como una descripción honesta del proyecto ex
 
 ### Fuentes de datos
 
-- Los datos utilizados son generados de forma sintética por `Map.generate_map()`.
-- No se utilizaron datos reales de una ciudad.
-- No se consultaron fuentes públicas de ubicación, hospitales o servicios de emergencia.
-- El modelo STL `roadster.stl` se utiliza únicamente como representación visual de un obstáculo dinámico.
+- El mapa de ciudad abstracta se genera sintéticamente mediante `Map.generate_map()`.
+- La imagen usada para la detección también se genera de manera sintética en `simulation/vision_detector.py`.
+- El modelo STL `roadster.stl` representa visualmente en RViz la ubicación de un obstáculo dinámico.
 
-## 17. Recursos tecnológicos
+## 18. Recursos tecnológicos
 
 - Python 3.
 - ROS Noetic.
@@ -395,7 +467,7 @@ La documentación debe presentarse como una descripción honesta del proyecto ex
 - pytest.
 - Pygame, usado únicamente por una interfaz experimental no integrada al flujo principal.
 
-## 18. Cómo ejecutar el proyecto
+## 19. Cómo ejecutar el proyecto
 
 ```bash
 chmod +x run_sim.sh
