@@ -6,13 +6,17 @@
 
 **Asignatura:** Estructuras de Datos y Algoritmos de Grafos
 
-**Fecha:** 10 de diciembre de 2026
+**Profesor:** Miguel Angel Meza De Luna
+
+**Fecha:** 5 de diciembre de 2026
 
 **Integrantes:** 
-- Juan Pablo Quezada Jimenez 
+
 - Axel Armando Belin Castorena
-- Jonathan Eduardo Rodriguez Perez
 - Ian Christopher Hernandez Mera
+- Brandon Alejandro Herrera Rodriguez
+- Juan Pablo Quezada Jimenez 
+- Jonathan Eduardo Rodriguez Perez
 
 ---
 
