@@ -28,11 +28,11 @@
 
 | Integrante | Responsabilidades |
 |---|---|
-| Axel Armando Belin Castorena | Diseñó el modelo de la cuadrícula de ocupación de 50 × 50 y definió la representación de celdas libres y ocupadas. Implementó y probó la generación de obstáculos mediante *spatial hashing*, incluyendo el uso de semillas y parámetros de densidad. Colaboró en la generación de mapas de prueba. |
-| Ian Christopher Hernandez Mera | Implementó la creación de corredores transitables mediante Kruskal y la estructura *disjoint-set*. Desarrolló las funciones para conectar puntos del mapa y abrir trayectorias horizontales y verticales. Verificó que los corredores mantuvieran conexiones útiles entre el inicio, el destino y los puntos muestreados. |
-| Brandon Alejandro Herrera Rodriguez | Desarrolló y probó los algoritmos de planificación A* y D* Lite. Trabajó en la heurística Manhattan, los movimientos ortogonales y la consideración de obstáculos y distancia de seguridad. Preparó pruebas para validar rutas válidas, casos límite y escenarios sin solución. |
-| Juan Pablo Quezada Jimenez | Integró el mapa y los planificadores con ROS. Configuró la publicación del `OccupancyGrid`, la ruta y los marcadores de visualización, además de apoyar la conexión entre los nodos y los topics del proyecto. Colaboró en la configuración del lanzamiento con Docker y RViz. |
-| Jonathan Eduardo Rodriguez Perez | Desarrolló el detector simulado de obstáculos con OpenCV y su comunicación con el nodo del mapa. Implementó la segmentación de color, la anotación de imágenes y la publicación de detecciones. También trabajó en el seguidor de waypoints y en la documentación y pruebas manuales de la simulación. |
+| Axel Armando Belin Castorena | Participó en la implementación de los algoritmos A* y D* Lite y estuvo a cargo del diseño y la ejecución de las pruebas del sistema. |
+| Ian Christopher Hernandez Mera | Colaboró en la definición del problema y los objetivos del proyecto y participó en la documentación y la preparación de la defensa. |
+| Brandon Alejandro Herrera Rodriguez | Colaboró en el diseño del modelo de mapa y cuadrícula y estuvo a cargo del cronograma, las fechas y el seguimiento de las actividades. |
+| Juan Pablo Quezada Jimenez | Lideró la definición del problema y los objetivos, el diseño del modelo de mapa y cuadrícula, la generación de obstáculos y corredores, la implementación de A* y D* Lite, la integración con ROS y RViz y el detector de obstáculos. |
+| Jonathan Eduardo Rodriguez Perez | Participó en la documentación del proyecto y en la preparación de la defensa. |
 
 ## 3. Descripción de la problemática
 
