@@ -79,9 +79,6 @@ Diseñar e implementar un sistema de navegación autónoma que genere un entorno
 | Documentación y preparación de la defensa | Jonathan y Christopher | Terminado |
 | Cronograma con fechas y seguimiento | Brandon | Terminado |
 
-
-**Cronograma:** pendiente de completar por el equipo.
-
 ## 7. Justificación de la utilización de grafos
 
 La cuadrícula se puede interpretar como un grafo implícito:
