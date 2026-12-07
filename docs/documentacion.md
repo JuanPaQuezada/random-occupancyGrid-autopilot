@@ -8,7 +8,7 @@
 
 **Profesor:** Miguel Angel Meza De Luna
 
-**Fecha:** 5 de diciembre de 2026
+**Fecha:** 6 de diciembre de 2026
 
 **Integrantes:** 
 
