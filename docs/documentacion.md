@@ -141,6 +141,20 @@ Los datos del mapa se generan de forma programática; no se importan calles de u
 
 ## 10. Algoritmos implementados y su funcionamiento
 
+### Resumen de algoritmos de grafos
+
+| Algoritmo o método | Implementación | Uso en el proyecto |
+|---|---|---|
+| Kruskal | `src/mazeMapping.py`, `Map.kruskal` | Conecta puntos muestreados mediante un árbol de expansión mínima y abre corredores transitables entre ellos. |
+| Uniones disjuntas (Union-Find) | `src/mazeMapping.py`, dentro de `Map.kruskal` | Mantiene los componentes de los puntos mientras Kruskal procesa las aristas; `find` aplica compresión de ruta. |
+| Búsqueda en anchura (BFS) | `src/pathfinding_engine.py`, `bushfire_distance_bfs`; `src/connectivity_analyzer.py`, `bfs_reachable` | Calcula distancias a paredes con Brushfire, encuentra componentes conexas y obtiene las celdas alcanzables desde ubicaciones configuradas. |
+| Búsqueda en profundidad (DFS) | `src/connectivity_analyzer.py`, `dfs_explore` | Recorre iterativamente una componente de celdas libres. Está implementada como herramienta de exploración, pero el flujo ROS actual usa BFS. |
+| Detección de componentes y zonas aisladas | `src/connectivity_analyzer.py`, `find_connected_components` y `find_isolated_zones` | Cuenta los componentes conexos y clasifica como aisladas las celdas transitables no alcanzables desde ninguno de los tres hospitales configurados. |
+| A* | `src/pathfinding_engine.py`, `a_star` | Busca una ruta con heurística Manhattan, costes de celda y penalización por cercanía a paredes; es una alternativa implementada, no el planificador del flujo ROS actual. |
+| D* Lite | `src/d_star_lite.py`, `DStarLite` | Calcula la ruta inicial y la repara incrementalmente cuando se incorpora un obstáculo dinámico. |
+
+La cuadrícula de navegación se interpreta como un grafo de cuatro vecinos: cada celda libre es un vértice y sus vecinos libres ortogonales son aristas. La comunicación entre nodos ROS mediante topics no es un algoritmo de grafos.
+
 ### 10.1 Spatial hashing
 
 **Archivo:** `src/mazeMapping.py`
@@ -183,7 +197,17 @@ La implementación interna de `parent` y `find` representa una estructura disjoi
 Este método es una BFS multi-origen, pero no se utiliza como búsqueda de ruta independiente.
 La transformación Brushfire calcula distancia a paredes; no es una búsqueda de planificación Wavefront. Tampoco se implementa un algoritmo de emparejamiento de grafos: la conexión entre nodos ROS se realiza mediante topics y tipos de mensaje compatibles.
 
-### 10.5 A*
+### 10.5 Componentes conexas y zonas aisladas
+
+**Archivo:** `src/connectivity_analyzer.py`; integración en `simulation/stocasticMapROS.py`
+
+`ConnectivityAnalyzer` construye una lista de adyacencia para cada celda transitable, conectándola únicamente con sus vecinos superior, inferior, izquierdo y derecho que también sean transitables. `find_connected_components()` inicia una BFS desde cada celda aún no visitada y cuenta las componentes conexas. El módulo también incluye `dfs_explore()`, un recorrido iterativo en profundidad que está disponible como herramienta, aunque no se invoca en el flujo actual.
+
+Para detectar zonas aisladas, `find_isolated_zones()` calcula las celdas alcanzables desde las ubicaciones configuradas para los hospitales: `(0,0)`, `(25,25)` y `(49,49)`. Toda celda transitable que no pertenezca a ninguno de esos recorridos se clasifica como aislada. El nodo registra el número de componentes y celdas aisladas, y ejecuta el análisis después de generar el mapa y después de aceptar un obstáculo dinámico y reparar la ruta.
+
+El resultado se publica en `/isolated_zones_3d` como un marcador `CUBE_LIST` translúcido de color morado, colocado sobre el pavimento para mostrar las celdas aisladas en RViz. Las ubicaciones de hospitales son coordenadas de cuadrícula configuradas en el nodo; no son entidades independientes de la simulación.
+
+### 10.6 A*
 
 **Archivo:** `src/pathfinding_engine.py`
 
@@ -203,7 +227,7 @@ La función `has_clearance` rechaza siempre las celdas que son obstáculos y com
     <img width="1207" height="847" alt="Ejemplo de despeje de ruta y evasión de paredes" src="https://github.com/user-attachments/assets/a85d9833-007a-4713-af70-09ceb90fd4a5" />
 </p>
 
-### 10.6 D* Lite
+### 10.7 D* Lite
 
 **Archivo:** `src/d_star_lite.py`
 
@@ -211,7 +235,7 @@ D* Lite mantiene los valores `g` y `rhs` de cada celda y una cola de prioridad. 
 
 El método `get_path()` reconstruye una ruta desde la posición actual hasta el objetivo siguiendo el vecino con menor coste. Si el obstáculo deja el mapa sin una ruta válida, el nodo revierte el cambio y conserva la ruta anterior.
 
-### 10.7 Visión artificial y obstáculos dinámicos simulados
+### 10.8 Visión artificial y obstáculos dinámicos simulados
 
 **Archivo:** `simulation/vision_detector.py`
 
@@ -231,7 +255,7 @@ El publisher también dibuja el campo de visión (FOV) como un cono de 60 grados
     <img width="200" height="200" alt="Campo de visión y modelo visual del obstáculo" src="https://github.com/user-attachments/assets/3911ba3d-279e-4c7e-9605-1c7f7c4e1b8d" />
 </p>
 
-### 10.8 Seguimiento de ruta
+### 10.9 Seguimiento de ruta
 
 **Archivo:** `simulation/autopilot_follower.py`
 
@@ -272,6 +296,10 @@ flowchart TD
     GRID --> RVIZ[RViz: mapa, ruta y marcadores]
     PATH --> RVIZ
     UPDATE --> RVIZ
+    GRID --> CONNECTIVITY[ConnectivityAnalyzer: BFS y componentes conexas]
+    UPDATE --> CONNECTIVITY
+    CONNECTIVITY --> ISOLATED[isolated_zones_3d: zonas aisladas]
+    ISOLATED --> RVIZ
 ```
 
 ### Topics principales
@@ -281,6 +309,7 @@ flowchart TD
 | `/stochastic_map` | `nav_msgs/OccupancyGrid` | Mapa 2D; celdas libres publicadas como `0` y ocupadas como `100`. |
 | `/maze_walls_3d` | `visualization_msgs/Marker` | Marcador `CUBE_LIST` con las posiciones 3D de las celdas ocupadas. |
 | `/dynamic_obstacles_3d` | `visualization_msgs/MarkerArray` | Marcadores 3D de los obstáculos dinámicos incorporados al mapa. |
+| `/isolated_zones_3d` | `visualization_msgs/Marker` | Marcador `CUBE_LIST` translúcido con celdas transitables sin acceso desde las ubicaciones configuradas para los hospitales. |
 | `/planned_path` | `nav_msgs/Path` | Waypoints de la ruta calculada o reparada, en el marco `map`. |
 | `/detected_obstacles` | `geometry_msgs/Point` | Posición de mundo de un obstáculo detectado por la visión simulada. |
 | `/camera/image_processed` | `sensor_msgs/Image` | Imagen sintética anotada tras el procesamiento de visión. |
@@ -289,7 +318,7 @@ flowchart TD
 | `/cmd_vel` | `geometry_msgs/Twist` | Velocidades lineal y angular enviadas al robot. |
 | `/tf_static` | `tf2_msgs/TFMessage` | Transformación estática entre los marcos `map` y `odom`. |
 
-Los publishers del mapa, los marcadores de paredes y la ruta usan mensajes *latched*: RViz u otro suscriptor que se conecte después puede recibir el último valor publicado. En `simulation/maze_sim.rviz`, las vistas de mapa, marcadores y ruta se suscriben a los topics correspondientes.
+Los publishers del mapa, los marcadores de paredes, las zonas aisladas y la ruta usan mensajes *latched*: RViz u otro suscriptor que se conecte después puede recibir el último valor publicado. En `simulation/maze_sim.rviz`, las vistas de mapa, marcadores y ruta se suscriben a los topics correspondientes.
 
 ### Lanzamiento y construcción
 
@@ -324,6 +353,14 @@ El método construye aproximadamente `k(k-1)/2` aristas y las ordena. En el proy
 - Espacial: `O(V)`.
 - n representa el número de celdas.
 - Cada celda libre se procesa una vez y se almacena en una cola y una matriz de distancias.
+- La búsqueda de componentes conexas también recorre cada vértice y arista como máximo una vez en total: `O(V + E)` temporal y `O(V)` espacial.
+- La detección de zonas aisladas ejecuta una BFS por hospital configurado: `O(H(V + E) + V)` temporal y `O(V)` espacial, donde `H` es el número de ubicaciones. En la configuración actual `H = 3`.
+
+### DFS de exploración
+
+- Temporal: `O(V + E)` en el peor caso.
+- Espacial: `O(V)` para la pila y el conjunto de visitados.
+- El recorrido está implementado en `ConnectivityAnalyzer`, pero no se utiliza actualmente para generar el marcador de zonas aisladas.
 
 ### A*
 
@@ -432,7 +469,7 @@ Así, una emergencia o un cierre vial se puede representar como un obstáculo di
 
 ## 16. Conclusiones
 
-El proyecto integra generación de mapas estocásticos, Kruskal y disjoint-set para crear corredores, A* como método de búsqueda, D* Lite para planificación y reparación de rutas, y un controlador que desplaza el TurtleBot3 mediante waypoints. ROS conecta estos componentes con el mapa, la odometría, los comandos de movimiento y la visualización en RViz.
+El proyecto integra generación de mapas estocásticos, Kruskal y disjoint-set para crear corredores, BFS para medir conectividad y detectar zonas aisladas, A* como método de búsqueda, D* Lite para planificación y reparación de rutas, y un controlador que desplaza el TurtleBot3 mediante waypoints. ROS conecta estos componentes con el mapa, la odometría, los comandos de movimiento y la visualización en RViz.
 
 El publisher de cámara simulado aporta el complemento de visión artificial: crea una imagen, detecta un objeto por segmentación de color y envía su posición al mapa. La actualización incremental convierte esa detección en un bloqueo y permite representar cómo una unidad móvil puede reaccionar ante una vía afectada por una emergencia y continuar por una ruta alternativa. En conjunto, la simulación ofrece un entorno reproducible para estudiar navegación y toma de ruta en una ciudad abstracta.
 

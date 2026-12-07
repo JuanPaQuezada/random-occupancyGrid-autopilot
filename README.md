@@ -96,11 +96,13 @@ flowchart TD
         MAPVIEW["Occupancy grid"]:::topic
         WALLS["3D wall markers"]:::topic
         DYN["Dynamic obstacle markers"]:::topic
+        ISOLATED["Isolated-zone markers"]:::topic
         FOV["Camera FOV cone"]:::topic
 
         GRID --> MAPVIEW --> RVIZ
         GRID --> WALLS --> RVIZ
         PUBLISH --> DYN --> RVIZ
+        GRID --> ISOLATED --> RVIZ
         VISION --> FOV --> RVIZ
     end
 
@@ -135,6 +137,7 @@ The current map node, `stochastic_map_node`, generates a 50 × 50 occupancy grid
 | `/stochastic_map` | `nav_msgs/OccupancyGrid` | Two-dimensional occupancy grid; occupied cells are encoded as 100 and free cells as 0. |
 | `/maze_walls_3d` | `visualization_msgs/Marker` | `CUBE_LIST` marker containing the 3D positions of occupied cells. |
 | `/dynamic_obstacles_3d` | `visualization_msgs/Marker` | `CUBE_LIST` marker containing the positions of detected dynamic obstacles. |
+| `/isolated_zones_3d` | `visualization_msgs/Marker` | Translucent `CUBE_LIST` overlay for traversable cells unreachable from the configured hospital locations. |
 | `/planned_path` | `nav_msgs/Path` | Initial or replanned D* Lite route represented as ordered `PoseStamped` waypoints in the `map` frame. |
 | `/detected_obstacles` | `geometry_msgs/Point` | World coordinates of a newly detected simulated obstacle, sent from the vision detector to the map node. |
 | `/camera/image_processed` | `sensor_msgs/Image` | Synthetic camera frame annotated by the vision detector after image processing. |
@@ -172,6 +175,9 @@ The graph methods in the implementation serve three purposes: connecting sampled
 | A* search | `src/pathfinding_engine.py`, `a_star`; wrapped by `StochasticMapROS.path_finding` | Provides a route-search helper using four-directional neighbors, Manhattan distance, terrain traversal cost, and a wall-proximity penalty from the Brushfire distance map. It is not used by the current ROS initialization and dynamic-replanning flow, which uses D* Lite. `has_clearance` still rejects obstacle cells and identifies when the preferred one-cell clearance is unavailable; in that case, the safety penalty is at least 0.5. |
 | D* Lite | `src/d_star_lite.py`, `DStarLite`; used by `simulation/stocasticMapROS.py` | Computes the initial route and updates it when a detected obstacle changes a cell's traversability. It uses four-directional neighbors, Manhattan distance, and the `g`/`rhs` values and priority queue to repair the route incrementally from the robot's current grid position. In this implementation, traversable cells have unit cost and occupied cells are impassable. |
 | Brushfire / multi-source BFS distance transform | `src/pathfinding_engine.py`, `bushfire_distance_bfs`; called by `a_star` | Seeds the BFS queue with every obstacle cell at distance 0, then propagates through free cells in four directions. The resulting map gives each reachable free cell its grid distance to the nearest wall. A* uses it to penalize paths near walls and favor cells farther into a corridor; it complements `has_clearance` rather than replacing it. |
+| Breadth-first search (BFS) for connectivity | `src/connectivity_analyzer.py`, `ConnectivityAnalyzer.bfs_reachable` and `find_connected_components` | Traverses the four-neighbor graph of free cells to find connected components and determine which cells are reachable from configured hospital locations. |
+| Depth-first search (DFS) | `src/connectivity_analyzer.py`, `ConnectivityAnalyzer.dfs_explore` | Provides an iterative traversal of a free-cell component. It is implemented as an exploration helper but is not called by the current ROS flow. |
+| Isolated-zone detection | `src/connectivity_analyzer.py`, `ConnectivityAnalyzer.find_isolated_zones`; called by `StochasticMapROS.update_connectivity_zones` | Combines BFS reachability from `(0,0)`, `(25,25)`, and `(49,49)`. Free cells not reached from any configured location are logged and published as a translucent purple floor overlay in RViz, both after initial map generation and after an accepted dynamic-obstacle update. |
 | Spatial hashing | `src/mazeMapping.py`, `space_hashing` | Assigns obstacle or free-cell costs from coordinates and a seed. This produces the stochastic occupancy grid; it is a deterministic spatial sampling method for a given seed, not a graph-search algorithm. |
 | HSV color segmentation and contour detection | `simulation/vision_detector.py`, `VisionDetector.detect_obstacles` | Uses OpenCV to threshold orange regions in the generated image and find contours larger than 500 pixels. This is a computer-vision method, not a graph-search algorithm; a detection is reported to ROS so D* Lite can replan around the corresponding simulated obstacle. |
 
@@ -205,3 +211,9 @@ The previous red rectangular obstacle has been replaced with an imported Tesla m
 <p align="center">
     <img width="200" height="200" alt="image" src="https://github.com/user-attachments/assets/3911ba3d-279e-4c7e-9605-1c7f7c4e1b8d" />
 </p>
+
+## Connected Components and Isolated Zones
+
+The map node now checks free-cell connectivity with `ConnectivityAnalyzer`. It builds an adjacency list in which each traversable grid cell is connected to its traversable orthogonal neighbors. BFS counts the connected components and computes the cells reachable from three configured hospital locations: `(0,0)`, `(25,25)`, and `(49,49)`. Any traversable cell not reached from one of those locations is classified as isolated; the node logs the component and isolated-cell counts.
+
+The analysis runs after the initial map and route are published, and again after a detected dynamic obstacle has been accepted and the route replanned. RViz displays the resulting cells as a translucent purple `CUBE_LIST` floor overlay on `/isolated_zones_3d`. The analyzer also implements iterative DFS for exploring a component, although the current ROS update uses BFS.
