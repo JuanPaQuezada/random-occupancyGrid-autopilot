@@ -14,6 +14,7 @@ from src.mazeMapping import Map
 from src.pathfinding_engine import a_star, visualize_path
 import tf2_ros
 from src.d_star_lite import DStarLite
+from src.connectivity_analyzer import ConnectivityAnalyzer
 
 class StochasticMapROS:
     def __init__(self):
@@ -21,6 +22,7 @@ class StochasticMapROS:
         self.map_pub = rospy.Publisher('/stochastic_map', OccupancyGrid, queue_size=10, latch=True)
         self.wall_pub = rospy.Publisher('/maze_walls_3d', Marker, queue_size=10,latch=True)
         self.dyn_obs_pub = rospy.Publisher('/dynamic_obstacles_3d', MarkerArray, queue_size=10, latch=True)
+        self.isolated_pub = rospy.Publisher('/isolated_zones_3d', Marker, queue_size=10, latch=True)
         self.dyn_cars_array=MarkerArray()
         self.car_id_counter=0
         self.path_pub=rospy.Publisher('/planned_path', Path, queue_size=10, latch=True) 
@@ -43,6 +45,7 @@ class StochasticMapROS:
         static_tf.transform.translation.z=0.0
         static_tf.transform.rotation.w=1.0
         self.tf_broadcaster.sendTransform(static_tf)
+
     def odom_callback(self, msg):
         world_x=msg.pose.pose.position.x-12.25
         world_y=msg.pose.pose.position.y-12.25
@@ -132,6 +135,7 @@ class StochasticMapROS:
         self.dstar=DStarLite(grid=grid, start=start_node, goal=goal_node)
         initial_route=self.dstar.get_path()
         self.publish_path(initial_route, resolution)
+        self.update_connectivity_zones()
     def obstacle_callback(self, msg):
         if self.dstar is None:
             return
@@ -159,7 +163,44 @@ class StochasticMapROS:
         self.add_3d_car_obstacle(wx, wy)
         # Replan the path incrementally since the robot's position
         self.publish_path(new_route, self.resolution)
+        self.update_connectivity_zones()
 
+    def update_connectivity_zones(self):
+        # Define tus 3 hospitales en zonas transitables de la ciudad
+        hospitals = [(0, 0), (25, 25), (49, 49)]
+        analyzer = ConnectivityAnalyzer(self.grid)
+        components = analyzer.find_connected_components()
+        isolated = analyzer.find_isolated_zones(hospitals)
+
+        rospy.loginfo(f"Conectividad: {len(components)} componentes conexas | {len(isolated)} celdas aisladas.")
+
+        iso_marker = Marker()
+        iso_marker.header.frame_id = "map"
+        iso_marker.header.stamp = rospy.Time.now()
+        iso_marker.ns = "isolated_zones"
+        iso_marker.id = 2
+        iso_marker.type = Marker.CUBE_LIST
+        iso_marker.action = Marker.ADD
+        iso_marker.pose.orientation.w = 1.0
+        iso_marker.scale.x = self.resolution
+        iso_marker.scale.y = self.resolution
+        iso_marker.scale.z = 0.04  # Alfombra sobre el pavimento
+
+        # Color morado/magenta translúcido para zonas sin acceso a hospitales
+        iso_marker.color.r = 0.75
+        iso_marker.color.g = 0.10
+        iso_marker.color.b = 0.85
+        iso_marker.color.a = 0.70
+
+        for (x, y) in isolated:
+            p = Point(
+                x=-12.5 + (x + 0.5) * self.resolution,
+                y=-12.5 + (y + 0.5) * self.resolution,
+                z=0.02
+            )
+            iso_marker.points.append(p)
+
+        self.isolated_pub.publish(iso_marker)
     def add_3d_car_obstacle(self, wx, wy):
         car = Marker()
         car.header.frame_id = "map"
@@ -175,7 +216,6 @@ class StochasticMapROS:
         car.pose.position.z = 0.0
         car.pose.orientation.w = 1.0
 
-        # Escala inicial (ajustable si el STL viene en milímetros o metros)
         car.scale.x = 0.003
         car.scale.y = 0.003
         car.scale.z = 0.003

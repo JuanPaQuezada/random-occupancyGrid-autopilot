@@ -9,7 +9,6 @@ Panels:
         - /Marker1
         - /RobotModel1
         - /MarkerArray1
-        - /MarkerArray1/Status1
       Splitter Ratio: 0.5
     Tree Height: 361
   - Class: rviz/Selection
@@ -171,7 +170,23 @@ Visualization Manager:
       Marker Topic: /dynamic_obstacles_3d
       Name: MarkerArray
       Namespaces:
-        {}
+        tesla_obstacles: true
+      Queue Size: 100
+      Value: true
+    - Class: rviz/Marker
+      Enabled: true
+      Marker Topic: /isolated_zones_3d
+      Name: Marker
+      Namespaces:
+        isolated_zones: true
+      Queue Size: 100
+      Value: true
+    - Class: rviz/Marker
+      Enabled: true
+      Marker Topic: /isolated_zones_3d
+      Name: Marker
+      Namespaces:
+        isolated_zones: true
       Queue Size: 100
       Value: true
   Enabled: true
@@ -240,5 +255,5 @@ Window Geometry:
   Views:
     collapsed: true
   Width: 1200
-  X: 360
-  Y: 140
+  X: 361
+  Y: 112
