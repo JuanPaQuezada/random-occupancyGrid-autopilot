@@ -11,4 +11,3 @@ Los datos principales no provienen de archivos versionados. Actualmente se gener
 - Obstáculos: celdas con coste infinito.
 - Celdas libres: coste `1.0`.
 
-Si el proyecto se adapta a emergencias urbanas, este directorio deberá incluir ubicaciones, conexiones, hospitales, estaciones y recursos en formatos CSV o JSON.
