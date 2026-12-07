@@ -150,6 +150,10 @@ Los datos del mapa se generan de forma programática; no se importan calles de u
 | Búsqueda en anchura (BFS) | `src/pathfinding_engine.py`, `bushfire_distance_bfs`; `src/connectivity_analyzer.py`, `bfs_reachable` | Calcula distancias a paredes con Brushfire, encuentra componentes conexas y obtiene las celdas alcanzables desde ubicaciones configuradas. |
 | Búsqueda en profundidad (DFS) | `src/connectivity_analyzer.py`, `dfs_explore` | Recorre iterativamente una componente de celdas libres. Está implementada como herramienta de exploración, pero el flujo ROS actual usa BFS. |
 | Detección de componentes y zonas aisladas | `src/connectivity_analyzer.py`, `find_connected_components` y `find_isolated_zones` | Cuenta los componentes conexos y clasifica como aisladas las celdas transitables no alcanzables desde ninguno de los tres hospitales configurados. |
+| Dijkstra | `src/dispatch_matching.py`, `EmergencyDispatchMatcher.dijkstra_shortest_path` | Calcula la ruta de coste mínimo entre una estación y un incidente sobre celdas transitables y devuelve su coste y camino. |
+| Verificación de grafo bipartito | `src/dispatch_matching.py`, `EmergencyDispatchMatcher.is_bipartite_graph` | Comprueba mediante coloreo BFS si el grafo suministrado puede dividirse en dos conjuntos. El método está implementado, pero no es invocado por los métodos de asignación. |
+| Emparejamiento bipartito máximo | `src/dispatch_matching.py`, `EmergencyDispatchMatcher.max_bipartite_matching` | Usa caminos aumentantes con DFS para obtener la mayor cantidad de pares estación-incidente alcanzables y las estaciones que quedan sin pareja. |
+| Algoritmo húngaro (asignación de coste mínimo) | `src/dispatch_matching.py`, `EmergencyDispatchMatcher.optimal_cost_assignment` | Construye costes con las distancias de Dijkstra y busca una asignación de coste total mínimo. El módulo está implementado de forma independiente y aún no está integrado al flujo ROS. |
 | A* | `src/pathfinding_engine.py`, `a_star` | Busca una ruta con heurística Manhattan, costes de celda y penalización por cercanía a paredes; es una alternativa implementada, no el planificador del flujo ROS actual. |
 | D* Lite | `src/d_star_lite.py`, `DStarLite` | Calcula la ruta inicial y la repara incrementalmente cuando se incorpora un obstáculo dinámico. |
 
@@ -195,7 +199,7 @@ La implementación interna de `parent` y `find` representa una estructura disjoi
 `bushfire_distance_bfs` calcula una transformación de distancia desde todas las paredes. Inicializa la cola con los obstáculos y propaga el nivel de distancia hacia las celdas transitables.
 
 Este método es una BFS multi-origen, pero no se utiliza como búsqueda de ruta independiente.
-La transformación Brushfire calcula distancia a paredes; no es una búsqueda de planificación Wavefront. Tampoco se implementa un algoritmo de emparejamiento de grafos: la conexión entre nodos ROS se realiza mediante topics y tipos de mensaje compatibles.
+La transformación Brushfire calcula distancia a paredes; no es una búsqueda de planificación Wavefront. La conexión entre nodos ROS se realiza mediante topics y tipos de mensaje compatibles, independientemente del módulo de emparejamiento de estaciones e incidentes documentado a continuación.
 
 ### 10.5 Componentes conexas y zonas aisladas
 
@@ -207,7 +211,17 @@ Para detectar zonas aisladas, `find_isolated_zones()` calcula las celdas alcanza
 
 El resultado se publica en `/isolated_zones_3d` como un marcador `CUBE_LIST` translúcido de color morado, colocado sobre el pavimento para mostrar las celdas aisladas en RViz. Las ubicaciones de hospitales son coordenadas de cuadrícula configuradas en el nodo; no son entidades independientes de la simulación.
 
-### 10.6 A*
+### 10.6 Asignación de estaciones de emergencia a incidentes
+
+**Archivo:** `src/dispatch_matching.py`
+
+`EmergencyDispatchMatcher` modela las estaciones y los incidentes como los dos conjuntos de un grafo bipartito. Para cada par estación-incidente, `dijkstra_shortest_path()` busca una ruta de coste mínimo en la cuadrícula de cuatro vecinos; las celdas ocupadas no se pueden atravesar y el coste de las celdas transitables determina el peso de la ruta. El resultado incluye la distancia y la secuencia de celdas, que se conserva en una caché para cada par.
+
+Los pares con una ruta disponible forman el grafo de alcanzabilidad. `max_bipartite_matching()` aplica DFS con caminos aumentantes para maximizar el número de estaciones asignadas a incidentes alcanzables. `optimal_cost_assignment()` usa el algoritmo húngaro sobre la matriz de distancias de Dijkstra para minimizar el coste total y devuelve las asignaciones alcanzables, su coste, las rutas guardadas y la lista de adyacencia.
+
+El módulo también incluye `is_bipartite_graph()`, que comprueba la propiedad bipartita mediante coloreo BFS; los otros métodos ya reciben o construyen una relación estación-incidente y no llaman a esta validación. Esta implementación es una utilidad independiente: no está conectada actualmente con los nodos ni topics de la simulación ROS. El algoritmo húngaro implementado espera que el número de estaciones no supere el número de incidentes (`estaciones ≤ incidentes`).
+
+### 10.7 A*
 
 **Archivo:** `src/pathfinding_engine.py`
 
@@ -227,7 +241,7 @@ La función `has_clearance` rechaza siempre las celdas que son obstáculos y com
     <img width="1207" height="847" alt="Ejemplo de despeje de ruta y evasión de paredes" src="https://github.com/user-attachments/assets/a85d9833-007a-4713-af70-09ceb90fd4a5" />
 </p>
 
-### 10.7 D* Lite
+### 10.8 D* Lite
 
 **Archivo:** `src/d_star_lite.py`
 
@@ -235,7 +249,7 @@ D* Lite mantiene los valores `g` y `rhs` de cada celda y una cola de prioridad. 
 
 El método `get_path()` reconstruye una ruta desde la posición actual hasta el objetivo siguiendo el vecino con menor coste. Si el obstáculo deja el mapa sin una ruta válida, el nodo revierte el cambio y conserva la ruta anterior.
 
-### 10.8 Visión artificial y obstáculos dinámicos simulados
+### 10.9 Visión artificial y obstáculos dinámicos simulados
 
 **Archivo:** `simulation/vision_detector.py`
 
@@ -255,7 +269,7 @@ El publisher también dibuja el campo de visión (FOV) como un cono de 60 grados
     <img width="200" height="200" alt="Campo de visión y modelo visual del obstáculo" src="https://github.com/user-attachments/assets/3911ba3d-279e-4c7e-9605-1c7f7c4e1b8d" />
 </p>
 
-### 10.9 Seguimiento de ruta
+### 10.10 Seguimiento de ruta
 
 **Archivo:** `simulation/autopilot_follower.py`
 
@@ -361,6 +375,18 @@ El método construye aproximadamente `k(k-1)/2` aristas y las ordena. En el proy
 - Temporal: `O(V + E)` en el peor caso.
 - Espacial: `O(V)` para la pila y el conjunto de visitados.
 - El recorrido está implementado en `ConnectivityAnalyzer`, pero no se utiliza actualmente para generar el marcador de zonas aisladas.
+
+### Dijkstra para asignación de incidentes
+
+- Temporal por par estación-incidente: `O((V + E) log V)` con cola de prioridad binaria.
+- Se ejecuta una búsqueda por cada par, para un total de `O(S × I × (V + E) log V)`, donde `S` es el número de estaciones e `I` el de incidentes.
+- La matriz de costes requiere `O(S × I)` espacio; la caché de rutas puede requerir hasta `O(S × I × V)` en el peor caso.
+
+### Emparejamiento bipartito y algoritmo húngaro
+
+- La verificación bipartita por BFS cuesta `O(V + E)` temporal y `O(V)` espacial.
+- El emparejamiento mediante DFS con caminos aumentantes cuesta `O(S × E)` temporal y `O(S + I + E)` espacial, donde `S` e `I` son las cantidades de estaciones e incidentes y `E` las aristas de alcanzabilidad.
+- La asignación húngara cuesta `O(S² × I)` para `S ≤ I`; la implementación actual requiere esa relación entre filas (estaciones) y columnas (incidentes).
 
 ### A*
 
@@ -469,7 +495,7 @@ Así, una emergencia o un cierre vial se puede representar como un obstáculo di
 
 ## 16. Conclusiones
 
-El proyecto integra generación de mapas estocásticos, Kruskal y disjoint-set para crear corredores, BFS para medir conectividad y detectar zonas aisladas, A* como método de búsqueda, D* Lite para planificación y reparación de rutas, y un controlador que desplaza el TurtleBot3 mediante waypoints. ROS conecta estos componentes con el mapa, la odometría, los comandos de movimiento y la visualización en RViz.
+El proyecto integra generación de mapas estocásticos, Kruskal y disjoint-set para crear corredores, BFS para medir conectividad y detectar zonas aisladas, A* como método de búsqueda, D* Lite para planificación y reparación de rutas, y un módulo independiente con Dijkstra y emparejamiento bipartito para explorar la asignación de estaciones a incidentes. ROS conecta los componentes de navegación con el mapa, la odometría, los comandos de movimiento y la visualización en RViz; el módulo de asignación aún no se integra al flujo ROS.
 
 El publisher de cámara simulado aporta el complemento de visión artificial: crea una imagen, detecta un objeto por segmentación de color y envía su posición al mapa. La actualización incremental convierte esa detección en un bloqueo y permite representar cómo una unidad móvil puede reaccionar ante una vía afectada por una emergencia y continuar por una ruta alternativa. En conjunto, la simulación ofrece un entorno reproducible para estudiar navegación y toma de ruta en una ciudad abstracta.
 
