@@ -2,7 +2,8 @@
 An autonomous maze-solving system featuring probabilistic occupancy grids, stochastic terrain generation, and real-time pathfinding with D* Lite replanning in ROS, RViz, and Gazebo.
 
 <p align="center">
-    <img width="1110" height="756" alt="image" src="https://github.com/user-attachments/assets/3b712f5c-e937-4b2b-aab8-131d150bbd6f" />
+    <img width="850" height="664" alt="demo" src="https://github.com/user-attachments/assets/694b3c37-6406-4dd7-9eda-4e568607c725" />
+
 </p>
 
 ## Adaptive Path Clearance and Wall Avoidance
